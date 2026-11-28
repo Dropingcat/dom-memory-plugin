@@ -30,7 +30,7 @@ def _header(c, task):
 
 
 def _line(task, header, props):
-    baseline = props.get('context') or task.get('title') or ''
+    baseline = props.get('context') or props.get('user_context') or task.get('title') or ''
     return '%s "%s" [%s %s] baseline: %s (claim %s)' % (
         task.get('path'), _short(task.get('title'), 90), task.get('branch') or '?', task.get('status') or '?',
         _short(baseline, 300), (header or '?')[:8],

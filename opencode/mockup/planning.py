@@ -631,6 +631,11 @@ def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision
     for row in out['tasks']:  # T-01: an overwrite is visible: whose version this one replaced
         if row['action'] == 'updated' and row['plan_task_id'] in previous_headers:
             row['previous'] = previous_headers[row['plan_task_id']]
+    # V4: warning when plan is forced over another revision
+    if forced_over:
+        forced_warn = 'Plan revision %s was forced over %s' % (source_revision, forced_over)
+        warnings.append(forced_warn)
+        print('[dom-memory] ' + forced_warn, file=sys.stderr)
     if warnings:
         out['warnings'] = warnings
     return out
