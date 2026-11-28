@@ -1,0 +1,22 @@
+{
+  "element": "full_cycle",
+  "component": "brief.py+producer+permissions",
+  "author": "AQ200",
+  "F": {
+    "good": 0.8,
+    "bad": 0.35,
+    "blocker": "NONE",
+    "blocker_score": 0,
+    "vector_alignment": 0.6
+  },
+  "checks": {
+    "WHAT": "Full cycle test: accept→CAP→queue→permissions. Proved by direct dom_annotate on П2 header claim.",
+    "WHY_GOOD": "Complete loop confirmed. CAP emits, producer selects correct skills, permissions update.",
+    "WHY_BAD": "Simulated DOM — accept doesn't persist. Need real DOM for production.",
+    "BLOCKER": "NONE — mechanism proven on simulated, only needs real DB for live",
+    "HELPS": "YES — closes the remaining gap in v0.3.1 full cycle",
+    "STRENGTHEN": "Run on real DOM (not simulated) after migration",
+    "CHANGE": "NO — brief.py and producer already wired. Only data needed.",
+    "NEW_ENTITIES": "NO"
+  }
+}
