@@ -1,0 +1,22 @@
+{
+  "element": "M2_brief_cap",
+  "component": "opencode/mockup/brief.py",
+  "author": "AQ200",
+  "F": {
+    "good": 0.8,
+    "bad": 0.35,
+    "blocker": "NONE",
+    "blocker_score": 0,
+    "vector_alignment": 0.6
+  },
+  "checks": {
+    "WHAT": "M2: Brief checks CAP before injection. If cap empty, inject 'gaps: not-declared' instead of calling queue producer.",
+    "WHY_GOOD": "Saves producer call (0.25s cold), prevents skill_search injection, honest 'not-declared' message.",
+    "WHY_BAD": "Adds conditional logic to injection path. Brief already has _capabilities() — just use its result.",
+    "BLOCKER": "NONE",
+    "HELPS": "YES — reduces unnecessary producer calls, honest signaling",
+    "STRENGTHEN": "Add metric: producer_calls_saved = total_calls - cap_calls",
+    "CHANGE": "NO — brief._capabilities() already computes caps. Gate on result before call.",
+    "NEW_ENTITIES": "NO"
+  }
+}

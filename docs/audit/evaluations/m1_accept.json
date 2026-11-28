@@ -1,0 +1,22 @@
+{
+  "element": "M1_accept",
+  "component": "opencode/mockup/brief.py",
+  "author": "AQ200",
+  "F": {
+    "good": 0.8,
+    "bad": 0.35,
+    "blocker": "NONE",
+    "blocker_score": 0,
+    "vector_alignment": 0.6
+  },
+  "checks": {
+    "WHAT": "M1: Add accept to plan steps. dom_annotate property on header claims to enable CAP emission.",
+    "WHY_GOOD": "Enables full CAP→queue→permissions cycle. Without it brief has no cap, producer returns skill_search, dynamic permissions never fire.",
+    "WHY_BAD": "Requires manual annotation of each plan step. Plan r43 has no accept on any step. Batch update needed.",
+    "BLOCKER": "MAJOR — without accept, dynamic permissions never update allow-list",
+    "HELPS": "YES — unlocks −98.4% skills filtering in live sessions",
+    "STRENGTHEN": "Create dom_plan_accept tool or batch update script",
+    "CHANGE": "NO — brief.py already reads accept, planning.py already writes it. Just data missing.",
+    "NEW_ENTITIES": "NO — existing modules"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "element": "M5_tool_filter",
+  "component": "research",
+  "author": "AQ200",
+  "F": {
+    "good": 0.8,
+    "bad": 0.35,
+    "blocker": "NONE",
+    "blocker_score": 0,
+    "vector_alignment": 0.6
+  },
+  "checks": {
+    "WHAT": "M5: Host-side tool filtering. Tool signatures ~9K chars remain in prompt even with permissions deny skills. Need ability to filter tools too.",
+    "WHY_GOOD": "Removes another ~9K chars from prompt (11% of total).",
+    "WHY_BAD": "Research needed — permissions control skills, not tools. ctx.session.update may not have 'tools' domain.",
+    "BLOCKER": "MAJOR — unknown if solvable without host change",
+    "HELPS": "YES — would reduce prompt further",
+    "STRENGTHEN": "Investigate ctx.tool.filter(), permissions with action:'tool', or lite-profile as alternative",
+    "CHANGE": "MAYBE — depends on what API exists",
+    "NEW_ENTITIES": "RESEARCH — unknown"
+  }
+}

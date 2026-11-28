@@ -1,0 +1,22 @@
+{
+  "element": "M6_e2e_ci",
+  "component": "check_skills_in_prompt.py",
+  "author": "AQ200",
+  "F": {
+    "good": 0.8,
+    "bad": 0.35,
+    "blocker": "NONE",
+    "blocker_score": 0,
+    "vector_alignment": 0.6
+  },
+  "checks": {
+    "WHAT": "M6: E2E acceptance in CI. check_skills_in_prompt.py exists but runs manually. Need GitHub Actions or automated metrics.",
+    "WHY_GOOD": "Prevents regression — ensures skills stay ≤5K chars after changes.",
+    "WHY_BAD": "Requires CI setup (GitHub Actions, secrets for model).",
+    "BLOCKER": "NONE — manual test available, just not automated",
+    "HELPS": "YES — catches regressions before merge",
+    "STRENGTHEN": "Add metrics to run_tests.py: prompt_skills_chars < 5000 assertion",
+    "CHANGE": "NO — tool exists, needs CI config only",
+    "NEW_ENTITIES": "YES — .github/workflows/test.yml"
+  }
+}

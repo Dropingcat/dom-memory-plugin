@@ -1,0 +1,22 @@
+{
+  "element": "score()",
+  "component": "opencode/mockup/skill_router.py",
+  "author": "AP200",
+  "F": {
+    "good": 0.8,
+    "bad": 0.35,
+    "blocker": "NONE",
+    "blocker_score": 0,
+    "vector_alignment": 0.6
+  },
+  "checks": {
+    "WHAT": "skill_router.py:141-172 basic scoring by step_state and capabilities",
+    "WHY_GOOD": "Deterministic, 0 LLM, testable, stable API",
+    "WHY_BAD": "No semantic matching, doesn't scale >50 skills",
+    "BLOCKER": "NONE",
+    "HELPS": "YES — foundation for all skill selection",
+    "STRENGTHEN": "Add BM25 component (AQ200 skill_text.py)",
+    "CHANGE": "NO — API stable, extensions via composition",
+    "NEW_ENTITIES": "NO — extended via consensus pipeline"
+  }
+}

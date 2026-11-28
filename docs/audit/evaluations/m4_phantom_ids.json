@@ -1,0 +1,22 @@
+{
+  "element": "M4_phantom_ids",
+  "component": "skills.card.json",
+  "author": "AQ200",
+  "F": {
+    "good": 0.8,
+    "bad": 0.35,
+    "blocker": "NONE",
+    "blocker_score": 0,
+    "vector_alignment": 0.6
+  },
+  "checks": {
+    "WHAT": "M4: Phantom card ids — sqlite-migration has a verified card but no SKILL.md on disk. Permissions allow it but host can't load non-existent skill.",
+    "WHY_GOOD": "Creates actual on-disk skill for the virtual card-only router skill.",
+    "WHY_BAD": "Requires SKILL.md creation and placement in skill root. Minor effort.",
+    "BLOCKER": "MINOR — doesn't break anything, just means permissions allow a skill that doesn't exist",
+    "HELPS": "YES — makes permissions honest (allow only existing skills)",
+    "STRENGTHEN": "Add validation: before adding to allow-list, check if skill_id exists in index",
+    "CHANGE": "NO — just needs one SKILL.md file",
+    "NEW_ENTITIES": "YES — one SKILL.md file"
+  }
+}
