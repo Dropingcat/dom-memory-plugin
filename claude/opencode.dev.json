@@ -1,0 +1,40 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agents": {
+    "dom-router": {
+      "permissions": [
+        {"action": "skill", "resource": "*", "effect": "deny"},
+        {"action": "skill", "resource": "sqlite-migration", "effect": "allow"},
+        {"action": "skill", "resource": "dom-memory", "effect": "allow"},
+        {"action": "skill", "resource": "test-driven-development", "effect": "allow"},
+        {"action": "skill", "resource": "pubchem-database", "effect": "allow"}
+      ]
+    }
+  },
+  "mcp": {
+    "servers": {
+      "dom-memory": {
+        "type": "local",
+        "command": [
+          "E:/opencode_harness_portable/.venv/Scripts/python.exe",
+          "E:/opencode_harness_portable/projects/opencode-dom-memory-plugin/opencode/scripts/dom_server.py"
+        ],
+        "environment": {
+          "OPENCODE_PROJECT_DIR": "E:/opencode_harness_portable/projects/opencode-dom-memory-plugin"
+        },
+        "disabled": false
+      }
+    }
+  },
+  "plugins": [
+    {
+      "package": "file:///E:/opencode_harness_portable/projects/opencode-dom-memory-plugin/opencode",
+      "options": {
+        "pythonPath": "E:/opencode_harness_portable/.venv/Scripts/python.exe",
+        "projectDir": "E:/opencode_harness_portable/projects/opencode-dom-memory-plugin",
+        "autostart": true,
+        "dynamicPermissions": "strict"
+      }
+    }
+  ]
+}

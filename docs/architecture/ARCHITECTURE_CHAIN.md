@@ -63,8 +63,8 @@
 ```
 
 **Что:**
-1. **Permissions профиль `dom-router`** — host-side filtering: `deny skill * + allow <queue>`. Цель: 70K→~1.2K chars (−98.4%).
-2. **Checkpoint Manager** — запись `purpose="checkpoint"` клаймов после каждого шага. Связь через `refines` (без Predictive Planner).
+1. **Permissions профиль `dom-router` (strict mode)** — `dynamicPermissions: "strict"` устанoвлен в opencode.dev.json. Цель: 70K→~1.2K chars (−98.4%).
+2. **Checkpoint Manager** — запись `purpose="checkpoint"` клаймов после каждого шага. Связь через `refines` (без Predictive Planner). 10 тестов, 0 failed.
 3. **Waiver discipline** — bare except аннотации (уже частично: queue, plan_source_info в plan_hook).
 
 **Артефакты (план):**

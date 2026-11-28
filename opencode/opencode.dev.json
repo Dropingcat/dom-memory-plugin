@@ -32,7 +32,8 @@
       "options": {
         "pythonPath": "E:/opencode_harness_portable/.venv/Scripts/python.exe",
         "projectDir": "E:/opencode_harness_portable/projects/opencode-dom-memory-plugin",
-        "autostart": true
+        "autostart": true,
+        "dynamicPermissions": "strict"
       }
     }
   ]
