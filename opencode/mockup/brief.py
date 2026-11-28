@@ -222,6 +222,20 @@ def project_brief(svc, max_chars=MAX_CHARS):
         # machine-readable context for step lock
         if curr_context:
             lines.append('  CURRENT MEANING: ' + _short(curr_context, 240))
+        # Step block: WHY, NOW, VECTOR — restored with promptizer
+        step_meaning = promptizer.resolve(c, 'current_meaning', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        step_why = promptizer.resolve(c, 'why', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        step_now = promptizer.resolve(c, 'now', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        step_vector = promptizer.resolve(c, 'vector', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        if step_why['text']:
+            lines.append('  WHY: ' + _short(step_why['text'], 200))
+        if step_now['text']:
+            lines.append('  NOW: ' + _short(step_now['text'], 200))
+        if step_vector['text']:
+            lines.append('  VECTOR: ' + _short(step_vector['text'], 200))
+        # Current MEANING from promptizer (multi-claim or fallback)
+        if step_meaning['text'] and not curr_context:
+            lines.append('  CURRENT MEANING: ' + _short(step_meaning['text'], 240))
         # instruction: after each step, write a claim (the loop closer)
         step_instruction = ('  → После шага запиши dom_claim({plan_task: "%s", '
                            'type: "text", text: "Сейчас: <итог шага>", keywords: ["now"]})') % curr_path
