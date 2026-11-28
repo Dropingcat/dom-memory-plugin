@@ -646,7 +646,27 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
     reason = 'plan item %s (%s plan %s)' % (t['path'], source, revision)
     text = header_text(t)
     action = 'unchanged'
+    inherited_props = {}
     if current is None:
+        # V4 fix: cross-plan_task_id inheritance
+        inherited_props = {}
+        if not context and not t.get('accept'):
+            with svc.store.read() as c:
+                prev = c.execute(
+                    'SELECT t.plan_task_id FROM current_plan_tasks v '
+                    'JOIN plan_tasks t ON t.plan_task_id=v.plan_task_id '
+                    'WHERE v.path=? AND v.archived=1 AND t.source=? '
+                    'ORDER BY v.source_revision DESC LIMIT 1',
+                    (t['path'], source),
+                ).fetchone()
+                if prev:
+                    old_hdr = _header_claim(c, prev['plan_task_id'])
+                    if old_hdr:
+                        old_props = _properties(c, old_hdr)
+                        if old_props.get('accept') and not t.get('accept'):
+                            inherited_props['accept'] = old_props['accept']
+                        if old_props.get('context') and not context:
+                            inherited_props['context'] = old_props['context']
         raw = ce._text_bytes(text)
         anatomy = {'plan_ref': t['plan_task_id'], 'basis': ['plan:%s:%s' % (source, t['plan_task_id'])] + ([root_claim] if root_claim and not t['parent_id'] else [])}
         if parent_header:
@@ -680,14 +700,18 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
                 if k == 'accept' and t.get('accept'):
                     continue
                 wanted[k] = v
+    if inherited_props:
+        for k, v in inherited_props.items():
+            if k not in wanted:
+                wanted[k] = v
     if context:
         wanted['context'] = context
     if t.get('accept'):
-        # A property value must be a string (admission EVENT_FIELDS); the brief
-        # decodes this JSON list back into the CAP envelope.
         wanted['accept'] = json.dumps(t['accept'], ensure_ascii=False, sort_keys=True)
     elif props.get('accept'):
-        wanted['accept'] = '[]'  # the plan no longer declares acceptance criteria
+        wanted['accept'] = '[]'
+    elif inherited_props.get('accept'):
+        wanted['accept'] = inherited_props['accept']
     events = [_prop('p%d' % n, current, k, v, reason) for n, (k, v) in enumerate(sorted(wanted.items())) if props.get(k) != v]
     if events:
         receipt = _append(svc, t['branch'], events, reason, 'props')
