@@ -104,6 +104,15 @@ def main(argv=None):
         # check is due and no plan file arrived.  Pointers only; no claim bodies.
         if status.get('has_plan'):
             try:
+                # P6.1: Pre-flight Schema Sync Gate — проверка схемы перед brief
+                from scripts.schema_sync_gate import run_gate
+                gate_result = run_gate(directory, principal=principal or 'plan_check_hook')
+                if gate_result.get('migrated', 0) > 0:
+                    print('[DOM project memory] schema_sync_gate: migrated %d item(s) to v2'
+                          % gate_result['migrated'], file=sys.stderr)
+            except Exception as e:
+                print('plan_check_hook: schema_sync_gate %s' % type(e).__name__, file=sys.stderr)
+            try:
                 from mockup.brief import project_brief
                 print(project_brief(svc))
             except Exception as e:

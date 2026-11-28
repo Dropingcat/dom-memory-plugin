@@ -302,6 +302,27 @@ def project_brief(svc, max_chars=MAX_CHARS):
         except ImportError:
             pass
 
+        # ── BREADCRUMB: path of last steps ──
+        all_ids = [row['plan_task_id'] for row in rows]
+        if all_ids:
+            ph = ','.join('?' * len(all_ids))
+            now_rows = c.execute(
+                'SELECT cl.id, cl.raw FROM task_claims tc JOIN claims cl ON cl.id=tc.claim_id '
+                'WHERE tc.plan_task_id IN (%s) AND tc.role!=\'defines\' '
+                'AND cl.raw LIKE \'%%Сейчас:%%\' '
+                'ORDER BY cl.rowid DESC LIMIT 5' % ph,
+                all_ids,
+            ).fetchall()
+            if len(now_rows) >= 2:
+                breadcrumbs = list(reversed(now_rows[1:]))
+                lines.append('')
+                lines.append(SEP + 'ПУТЬ АГЕНТА ' + SEP)
+                for row in breadcrumbs[-3:]:
+                    text = planning._claim_text(c, row['id']) or ''
+                    lines.append('    ✓ ' + _short(text, 130))
+                latest = planning._claim_text(c, now_rows[0]['id']) or ''
+                lines.append('    → ' + _short(latest, 130))
+
         # ── DIFF: what changed since last step — Spec 3 ──
         diff_ids = [row['plan_task_id'] for row in lineage]
         if diff_ids:
