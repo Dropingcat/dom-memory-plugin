@@ -668,9 +668,18 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
             raise _denied()(res.get('status', 'PLAN_WRITE_FAILED'))
         current = res['new_claim_id']
         link(svc, t['plan_task_id'], current, 'defines')
-        props = {}
+        # V4 fix: inherit old properties instead of silently clearing them
         action = 'updated'
     wanted = {'plan_path': t['path'], 'branch_code': t['branch'], 'plan_status': t['status']}
+    # V4 fix: inherit old properties that are NOT overridden by the new ingest
+    if props:
+        for k, v in sorted(props.items()):
+            if k not in wanted and k not in ('plan_path', 'branch_code', 'plan_status'):
+                if k == 'context' and context:
+                    continue
+                if k == 'accept' and t.get('accept'):
+                    continue
+                wanted[k] = v
     if context:
         wanted['context'] = context
     if t.get('accept'):

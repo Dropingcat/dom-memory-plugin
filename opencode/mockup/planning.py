@@ -668,9 +668,24 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
             raise _denied()(res.get('status', 'PLAN_WRITE_FAILED'))
         current = res['new_claim_id']
         link(svc, t['plan_task_id'], current, 'defines')
-        props = {}
+        # V4 fix (2026-11-28): inherit old properties (accept, context, etc.) into
+        # the new header so they are NOT silently lost when a parallel branch
+        # re-ingests the plan without base_revision.  Only properties explicitly
+        # given in the new ingest override the inherited ones.
+        # props = {}  -- removed: this cleared ALL old props silently
         action = 'updated'
     wanted = {'plan_path': t['path'], 'branch_code': t['branch'], 'plan_status': t['status']}
+    # V4 fix: inherit old properties that are NOT overridden by the new ingest.
+    # Without this, accept, context set via dom_annotate are silently lost when
+    # a parallel branch re-ingests the plan without base_revision.
+    if props:
+        for k, v in sorted(props.items()):
+            if k not in wanted and k not in ('plan_path', 'branch_code', 'plan_status'):
+                if k == 'context' and context:
+                    continue  # context explicitly provided in this ingest
+                if k == 'accept' and t.get('accept'):
+                    continue  # accept explicitly provided
+                wanted[k] = v
     if context:
         wanted['context'] = context
     if t.get('accept'):
@@ -679,6 +694,10 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
         wanted['accept'] = json.dumps(t['accept'], ensure_ascii=False, sort_keys=True)
     elif props.get('accept'):
         wanted['accept'] = '[]'  # the plan no longer declares acceptance criteria
+    # Signal: if old props had accept but new ingest didn't provide it, it's now '[]'
+    inherited = [k for k in wanted if k not in ('plan_path', 'branch_code', 'plan_status') and k not in (context and 'context' or '', 'accept' if t.get('accept') else '')]
+    if inherited:
+        action = 'inherited' if action == 'unchanged' else ('updated+' if action == 'updated' else 'created+')
     events = [_prop('p%d' % n, current, k, v, reason) for n, (k, v) in enumerate(sorted(wanted.items())) if props.get(k) != v]
     if events:
         receipt = _append(svc, t['branch'], events, reason, 'props')
