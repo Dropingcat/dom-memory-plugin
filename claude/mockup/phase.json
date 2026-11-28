@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "values": {
+    "inspect": {
+      "verbs_ru": ["прочитать", "изучить", "посмотреть", "найти", "проверить", "сверить", "осмотреть"],
+      "verbs_en": ["read", "inspect", "examine", "find", "check", "review", "look"]
+    },
+    "modify": {
+      "verbs_ru": ["добавить", "изменить", "создать", "написать", "удалить", "перенести", "мигрировать", "обновить"],
+      "verbs_en": ["add", "change", "create", "write", "remove", "move", "migrate", "update", "implement"]
+    },
+    "verify": {
+      "verbs_ru": ["прогнать", "протестировать", "замерить", "валидировать", "убедиться"],
+      "verbs_en": ["test", "run", "measure", "validate", "assert", "benchmark"]
+    },
+    "document": {
+      "verbs_ru": ["описать", "задокументировать", "оформить", "пояснить"],
+      "verbs_en": ["document", "describe", "explain", "write-docs"]
+    },
+    "decide": {
+      "verbs_ru": ["выбрать", "спроектировать", "согласовать", "решить", "сравнить"],
+      "verbs_en": ["choose", "design", "agree", "decide", "compare"]
+    }
+  },
+  "fallback": "unknown"
+}

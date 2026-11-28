@@ -260,6 +260,36 @@ def _queue_count(events: list[dict]) -> int:
     return latest or 0
 
 
+def _event_phase(event: dict) -> str:
+    """Phase recorded for a sigma by the phase classifier, '' when absent."""
+    candidates = [event.get("phase")]
+    for key in ("extracted", "step"):
+        nested = event.get(key)
+        if isinstance(nested, dict):
+            candidates.append(nested.get("phase"))
+    for value in candidates:
+        if isinstance(value, str) and value.strip():
+            return value.strip().lower()
+    return ""
+
+
+def _phase_counts(events: list[dict]) -> tuple[int, int]:
+    """Return (unknown, classified) over hook events carrying a phase.
+
+    Until AQ600 is wired into the hook, no event carries ``phase``; the metric
+    then reports 0.0 unknown over 0 classified, so the dashboard stays stable.
+    """
+    unknown = classified = 0
+    for event in events or ():
+        phase = _event_phase(event)
+        if not phase:
+            continue
+        classified += 1
+        if phase == "unknown":
+            unknown += 1
+    return unknown, classified
+
+
 def _ratio(numerator, denominator) -> float | None:
     if not denominator:
         return None
@@ -378,6 +408,9 @@ def get_computational(project_dir, hooks, snapshots) -> dict:
     matches, total_routes = _queue_counts(hooks or [])
     hit_rate = _ratio(matches, total_routes)
 
+    phase_unknown, phase_classified = _phase_counts(hooks or [])
+    phase_unknown_rate = _ratio(phase_unknown, phase_classified) if phase_classified else 0.0
+
     notes_snapshots = cap_snapshots = 0
     for snapshot in snapshots:
         notes = _dom_notes_text(snapshot)
@@ -400,6 +433,8 @@ def get_computational(project_dir, hooks, snapshots) -> dict:
         "cap_coverage": cap_coverage,
         "injection_overhead_pct": overhead,
         "queue_hit_rate": hit_rate,
+        "phase_unknown_rate": phase_unknown_rate,
+        "phase_classified_count": phase_classified,
         "skills_in_prompt_chars": skills_chars,
         "skills_in_prompt_count": skills_count,
         "snapshot_total_chars": total_chars,
