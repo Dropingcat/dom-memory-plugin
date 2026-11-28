@@ -276,6 +276,26 @@ def project_brief(svc, max_chars=MAX_CHARS):
                 lines.append('  ⚠ ' + path + ': контекст отсутствует — аномалия')
             lines.append('  → Исправь: dom_plan_ingest(mode="partial", contexts={"' + missing_ctx[0] + '": "..."})')
 
+        # ── CARD COVERAGE: show advisory cards for current step ──
+        try:
+            from mockup.skill_select import select_step
+            step_obj = {"step_id": curr_path, "title": curr_title, "cap": caps or []}
+            card_result = select_step(step_obj)
+            advisory = card_result.get("advisory", [])
+            queue = card_result.get("queue", [])
+            if advisory or queue:
+                lines.append('')
+                lines.append(SEP + 'КАРТОЧКИ (advisory) ' + SEP)
+                for a in advisory[:5]:
+                    lines.append('    → ' + a)
+                if queue:
+                    for q in queue[:3]:
+                        lines.append('    ✓ ' + q)
+                if not queue and caps:
+                    lines.append('    ⚠ консенсус не набран — карты в advisory')
+        except ImportError:
+            pass
+
         # ── DIFF: what changed since last step — Spec 3 ──
         diff_ids = [row['plan_task_id'] for row in lineage]
         if diff_ids:

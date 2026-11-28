@@ -160,6 +160,30 @@
       "provides": ["chemistry", "toxicity"],
       "state": "verified",
       "evidence": "provides curated from skill description (2026-11-27)"
+    },
+    {
+      "id": "consensus-sqlite",
+      "name": "SQLite Consensus Builder",
+      "category": "databases",
+      "provides": ["sqlite", "migration", "testing"],
+      "state": "verified",
+      "evidence": "card for consensus strengthening (2026-11-28)"
+    },
+    {
+      "id": "prompt-optimization",
+      "name": "Prompt Optimization",
+      "category": "prompt",
+      "provides": ["prompt", "testing", "review"],
+      "state": "verified",
+      "evidence": "card for prompt injection rules (2026-11-28)"
+    },
+    {
+      "id": "context-monitoring",
+      "name": "Context Monitoring",
+      "category": "databases",
+      "provides": ["sqlite", "testing", "runtime"],
+      "state": "verified",
+      "evidence": "card for DOM context monitor (2026-11-28)"
     }
   ]
 }
