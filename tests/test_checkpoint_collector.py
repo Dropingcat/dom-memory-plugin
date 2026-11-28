@@ -124,3 +124,23 @@ class TestCollector:
         entries = collect_checkpoints(log)
         assert len(entries) == 1
         assert entries[0]["claim_id"] == "c"
+
+    def test_queued_ratio_zero(self):
+        """Без queued событий queued_ratio = 0.0."""
+        entries = [
+            {"event": "checkpoint", "claim_id": "c1", "latency_ms": 5,
+             "outcome": "ingested", "session": "s1"},
+        ]
+        m = compute_metrics(entries)
+        assert m["queued_ratio"] == 0.0
+
+    def test_queued_ratio_high_warning(self, tmp_path):
+        """queued_ratio > 0.5 даёт WARNING."""
+        entries = [
+            {"event": "checkpoint", "claim_id": "c1", "outcome": "ingested", "latency_ms": 5, "session": "s1"},
+            {"event": "checkpoint", "claim_id": "c2", "outcome": "queued", "latency_ms": 5, "session": "s1"},
+            {"event": "checkpoint", "claim_id": "c3", "outcome": "queued", "latency_ms": 5, "session": "s1"},
+        ]
+        m = compute_metrics(entries)
+        assert m["queued_ratio"] == pytest.approx(0.6667, 0.001)
+        assert any("HIGH_QUEUED_RATIO" in w for w in m["warnings"])

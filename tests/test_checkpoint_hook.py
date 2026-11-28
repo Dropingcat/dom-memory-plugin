@@ -140,3 +140,68 @@ class TestCheckpointHook:
         )
 
         assert cp_id is not None  # fail-open
+
+    def test_checkpoint_queued_stale(self, tmp_path):
+        """QUEUED_STALE создаёт checkpoint с extra и outcome='queued_stale'."""
+        svc = MockService()
+        log_dir = _make_log_dir(tmp_path)
+
+        cp_id = checkpoint_create(
+            svc=svc, session="s", principal="p",
+            revision="?", outcome="queued_stale", task_count=0,
+            directory=log_dir,
+            extra={"job": "job_abc", "reason": "plan file older", "kind": "ExitPlanMode"},
+        )
+
+        assert cp_id is not None
+        assert "queued_stale" in svc.last_call["text"]
+        assert "plan file older" in svc.last_call["text"]
+        # job — в extra, не в тексте (текст — причина)
+
+    def test_checkpoint_queued_conflict(self, tmp_path):
+        """QUEUED_CONFLICT создаёт checkpoint с conflict details."""
+        svc = MockService()
+        log_dir = _make_log_dir(tmp_path)
+
+        cp_id = checkpoint_create(
+            svc=svc, session="s", principal="p",
+            revision="r5", outcome="queued_conflict", task_count=0,
+            directory=log_dir,
+            extra={"job": "job_xyz", "current_revision": "r6", "changed_by": "user2"},
+        )
+
+        assert cp_id is not None
+        assert "queued_conflict" in svc.last_call["text"]
+        assert "r6" not in svc.last_call["text"]  # extra не в тексте, а в логе
+
+    def test_checkpoint_queued_basic(self, tmp_path):
+        """QUEUED (fallthrough) создаёт checkpoint с job name."""
+        svc = MockService()
+        log_dir = _make_log_dir(tmp_path)
+
+        cp_id = checkpoint_create(
+            svc=svc, session="s", principal="p",
+            revision="?", outcome="queued", task_count=0,
+            directory=log_dir,
+            extra={"job": "job_def", "kind": "ExitPlanMode"},
+        )
+
+        assert cp_id is not None
+        assert "queued" in svc.last_call["text"]
+
+    def test_checkpoint_extra_in_watcher(self, tmp_path):
+        """Extra-данные пишутся в watcher.log."""
+        svc = MockService()
+        log_dir = _make_log_dir(tmp_path)
+
+        checkpoint_create(
+            svc=svc, session="s", principal="p",
+            revision="?", outcome="queued", task_count=0,
+            directory=log_dir,
+            extra={"job": "job_extra", "reason": "test"},
+        )
+
+        log_file = log_dir / "watcher.log"
+        entry = json.loads(log_file.read_text().strip().splitlines()[0])
+        assert "extra" in entry
+        assert entry["extra"]["job"] == "job_extra"

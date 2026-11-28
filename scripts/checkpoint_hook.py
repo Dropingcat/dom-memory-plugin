@@ -27,7 +27,8 @@ def checkpoint_create(svc: Any,
                       revision: str,
                       outcome: str,
                       task_count: int,
-                      directory) -> Optional[str]:
+                      directory,
+                      extra: Optional[dict] = None) -> Optional[str]:
     """
     Создаёт checkpoint в DOM ledger напрямую через svc.claim().
 
@@ -36,9 +37,10 @@ def checkpoint_create(svc: Any,
         session    — ID сессии (DOM_SESSION)
         principal  — автор (DOM_PRINCIPAL)
         revision   — source_revision после plan_ingest
-        outcome    — "ingested" | "unchanged" | "queued"
+        outcome    — "ingested" | "unchanged" | "queued" | "queued_conflict" | "queued_stale"
         task_count — количество задач в плане
         directory  — DOM run directory (для логирования)
+        extra      — дополнительные данные (job, reason, conflict details)
 
     Возвращает claim_id или None (fail-open).
     """
@@ -46,7 +48,14 @@ def checkpoint_create(svc: Any,
     claim_id = None
     try:
         # I2: idempotency — revision уникален
-        text = f"[CP] revision {revision}: {task_count} tasks [{outcome}]"
+        if extra:
+            # Queued states: нет revision, есть причина
+            reason = extra.get("reason") or extra.get("job") or ""
+            text = f"[CP] {outcome}: {reason}"
+            keywords = ["checkpoint", outcome] + [extra.get("job", ""), extra.get("reason", "")]
+        else:
+            text = f"[CP] revision {revision}: {task_count} tasks [{outcome}]"
+            keywords = ["checkpoint", outcome, revision]
         
         result = svc.claim(
             branch="AA",
@@ -55,7 +64,7 @@ def checkpoint_create(svc: Any,
             purpose="checkpoint",
             session=session or "",
             principal=principal or "",
-            keywords=["checkpoint", outcome, revision],
+            keywords=[k for k in keywords if k],
         )
         claim_id = result.get("claim_id")
         status_code = result.get("status", "UNKNOWN")
@@ -67,7 +76,7 @@ def checkpoint_create(svc: Any,
     latency_ms = round((time.monotonic() - t0) * 1000, 1)
     
     # Лог одной строкой (machine-readable)
-    log_entry = json.dumps({
+    log_entry = {
         "event": "checkpoint",
         "claim_id": claim_id or "null",
         "revision": revision,
@@ -76,7 +85,10 @@ def checkpoint_create(svc: Any,
         "outcome": outcome,
         "task_count": task_count,
         "status": status_code,
-    })
+    }
+    if extra:
+        log_entry["extra"] = extra
+    log_entry = json.dumps(log_entry)
     
     # Пишем в watcher.log
     try:

@@ -57,6 +57,9 @@ def compute_learning(entries: list[dict],
     if cp_count == 0:
         rec = "Checkpoint'ы не созданы — ни одного ingest с checkpoint"
         action = "Проверить plan_hook.py: вызывается ли checkpoint_create() после plan_ingest"
+    elif cp_metrics.get("queued_ratio", 0) > 0.6:
+        rec = "Планы часто не записываются — конфликты ревизий"
+        action = "Проверить base_revision: агент не читает текущий план перед записью"
     elif avg_clar > 2.0 and cp_count < 5:
         rec = "Слишком много уточнений — не хватает checkpoint'ов"
         action = "Увеличить частоту checkpoint'ов: создать checkpoint ДО plan_ingest (на каждую попытку)"

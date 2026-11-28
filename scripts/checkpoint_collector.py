@@ -87,6 +87,9 @@ def compute_metrics(entries: list[dict]) -> dict:
         warnings.append(f"LOW_SUCCESS: {success_rate:.1%} < 99%")
     if sessions and len(entries) / len(sessions) < 2:
         warnings.append("LOW_COVERAGE: < 2 checkpoints per session avg")
+    queued_ratio = sum(1 for e in entries if "queued" in e.get("outcome", "")) / n if n else 0.0
+    if queued_ratio > 0.5:
+        warnings.append(f"HIGH_QUEUED_RATIO: {queued_ratio:.0%} планов в очереди — проверьте base_revision")
     
     return {
         "total_checkpoints": n,
@@ -96,6 +99,7 @@ def compute_metrics(entries: list[dict]) -> dict:
         "session_count": len(sessions),
         "avg_tasks_per_checkpoint": round(avg_tasks, 1),
         "outcomes": dict(outcomes),
+        "queued_ratio": round(queued_ratio, 4),
         "warnings": warnings,
     }
 

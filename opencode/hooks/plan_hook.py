@@ -416,6 +416,14 @@ def main(argv=None):
             if stale:
                 job = queue(directory, plan, args.source, kind, principal, session, contexts)
                 print(json.dumps({'status': 'QUEUED_STALE', 'job': job, 'reason': stale}), file=sys.stderr)
+                # checkpoint для QUEUED_STALE
+                try:
+                    from scripts.checkpoint_hook import checkpoint_create
+                    cp_id = checkpoint_create(svc, session, principal, '?', 'queued_stale', 0, directory,
+                                              extra={'job': job, 'reason': stale, 'kind': kind})
+                    print(json.dumps({'event': 'checkpoint', 'claim_id': cp_id, 'outcome': 'queued_stale'}), file=sys.stderr)
+                except Exception as cp_err:
+                    print('plan_hook: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
                 if kind == 'ExitPlanMode':
                     tell_agent('The approved plan file was not written into the memory: %s. It was queued; '
                                'read the current plan with dom_plan_tree and send the merged plan with dom_plan_ingest '
@@ -428,6 +436,16 @@ def main(argv=None):
                 print(json.dumps({'status': 'QUEUED_CONFLICT', 'job': job,
                                   'base_revision': result.get('base_revision'), 'current_revision': result.get('current_revision'),
                                   'changed_by': result.get('changed_by'), 'item_paths': result.get('item_paths')}), file=sys.stderr)
+                # checkpoint для QUEUED_CONFLICT
+                try:
+                    from scripts.checkpoint_hook import checkpoint_create
+                    cp_id = checkpoint_create(svc, session, principal, result.get('base_revision', '?'),
+                                              'queued_conflict', 0, directory,
+                                              extra={'job': job, 'current_revision': result.get('current_revision', '?'),
+                                                     'changed_by': result.get('changed_by', '?')})
+                    print(json.dumps({'event': 'checkpoint', 'claim_id': cp_id, 'outcome': 'queued_conflict'}), file=sys.stderr)
+                except Exception as cp_err:
+                    print('plan_hook: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
                 if kind == 'ExitPlanMode':
                     tell_agent('The approved plan was not written: the plan changed since revision %s (by %s, items %s). '
                                'It was queued. Read the current plan with dom_plan_tree, merge, and send it with '
@@ -464,6 +482,14 @@ def main(argv=None):
                 return 0
         job = queue(directory, plan, args.source, kind, principal, session, contexts)
         print(json.dumps({'status': 'QUEUED', 'job': job}), file=sys.stderr)
+        # checkpoint для QUEUED (fallthrough)
+        try:
+            from scripts.checkpoint_hook import checkpoint_create
+            cp_id = checkpoint_create(svc, session, principal, '?', 'queued', 0, directory,
+                                      extra={'job': job, 'kind': kind})
+            print(json.dumps({'event': 'checkpoint', 'claim_id': cp_id, 'outcome': 'queued'}), file=sys.stderr)
+        except Exception as cp_err:
+            print('plan_hook: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
         if kind == 'ExitPlanMode':
             tell_agent('The approved plan was queued (%s); dom_plan_status takes it in.' % job)
     except Exception as e:  # never block the agent, never fail silently (F-33)

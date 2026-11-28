@@ -94,6 +94,24 @@ class TestLearning:
         learning = compute_learning([], efficiency)
         assert learning["trend"] == "stable"
 
+    def test_high_queued_ratio_learning(self):
+        """queued_ratio > 0.6 даёт рекомендацию проверить base_revision."""
+        entries = [
+            {"event": "checkpoint", "claim_id": "c1", "latency_ms": 5,
+             "outcome": "queued", "session": "s1"},
+            {"event": "checkpoint", "claim_id": "c2", "latency_ms": 5,
+             "outcome": "queued", "session": "s1"},
+            {"event": "checkpoint", "claim_id": "c3", "latency_ms": 5,
+             "outcome": "ingested", "session": "s1"},
+        ]
+        efficiency = {
+            "summary": {},
+            "items": [],
+        }
+        learning = compute_learning(entries, efficiency)
+        assert "не записываются" in learning["recommendation"]
+        assert "base_revision" in learning["next_action"]
+
 
 class TestThreshold:
     def test_high_coverage_low_clar(self):
