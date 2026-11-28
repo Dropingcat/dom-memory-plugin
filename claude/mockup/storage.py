@@ -32,7 +32,7 @@ MIGRATION_V2_DDL = [
 # ``project_root`` (D-01 root request/goal) and ``adoptions`` (D-02) tables.
 # Same rule as v2: ``user_version`` is a monotone level; a v3-stamped DB that
 # lost the column refuses (MIGRATION_REQUIRED) instead of being silently rebuilt.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # v5 (L2 of the trusted-write line, task П15.2): additive ``claim_sessions`` (the
 # trusted write-session frame: who wrote, on which branch, when, with what reason)
@@ -75,6 +75,82 @@ MIGRATION_V5_DDL = [
     "session_source TEXT, origin TEXT, db_realpath TEXT)",
 ]
 
+# v6 (AQ700 WU/Usage): additive work-item accounting in the SAME ledger.
+# A WorkUnit names what a piece of work is FOR (a plan item or a claim), the
+# claims@version it used and how, the artifacts it produced, the outcome that
+# confirmed it, and the append-only status transitions.  Every row carries the
+# event-chain anchor (anchor_seq/anchor_hash) it was written against plus a
+# row_digest, so a WU row can be tied to the ledger state that admitted it.
+# Additive only: no existing table/column changes, nothing is backfilled.
+# Status is NOT a mutable column: it is the last usage_transitions row
+# ('' = open), so a WU is closed by appending a transition, never by UPDATE.
+MIGRATION_V6_NAME = 'work units, claim usages, artifact links, outcomes, usage transitions'
+MIGRATION_V6_DOWN = ('DROP TABLE usage_transitions; DROP TABLE outcomes; DROP TABLE artifact_links; '
+                     'DROP TABLE claim_usages; DROP TABLE work_units; DELETE FROM schema_migrations WHERE version=6 '
+                     '(drop the immutable_* triggers of these tables first; then PRAGMA user_version=5)')
+TABLE_WORK_UNITS = """
+CREATE TABLE IF NOT EXISTS work_units (
+    wu_id TEXT PRIMARY KEY,                                    -- 'wu-'+uuid4().hex
+    target_kind TEXT NOT NULL CHECK(target_kind IN ('plan_task','claim')),
+    target_plan_task_id TEXT,
+    target_claim_id TEXT,
+    intent TEXT NOT NULL CHECK(intent IN ('implement','fix','verify','refactor','investigate','document')),
+    actor_type TEXT NOT NULL CHECK(actor_type IN ('human','agent')),
+    actor_id TEXT, session_id TEXT,
+    repo_id TEXT, branch TEXT,
+    created_at TEXT NOT NULL,
+    manifest_sha256 TEXT,
+    anchor_seq INTEGER NOT NULL,
+    anchor_hash TEXT NOT NULL,
+    row_digest TEXT NOT NULL
+);"""
+TABLE_CLAIM_USAGES = """
+CREATE TABLE IF NOT EXISTS claim_usages (
+    usage_id TEXT PRIMARY KEY,
+    wu_id TEXT NOT NULL REFERENCES work_units(wu_id),
+    claim_id TEXT NOT NULL, record_id TEXT NOT NULL,
+    claim_version INTEGER NOT NULL CHECK(claim_version>=1),
+    role TEXT NOT NULL CHECK(role IN ('requirement','constraint','design_basis','evidence','hypothesis','verification_basis','context_only','contradiction')),
+    necessity TEXT NOT NULL CHECK(necessity IN ('required','supporting','optional','background')),
+    evidence_level TEXT NOT NULL CHECK(evidence_level IN ('observed','declared','reviewed','verified')),
+    created_at TEXT NOT NULL,
+    anchor_seq INTEGER NOT NULL, anchor_hash TEXT NOT NULL, row_digest TEXT NOT NULL
+);"""
+TABLE_ARTIFACT_LINKS = """
+CREATE TABLE IF NOT EXISTS artifact_links (
+    link_id TEXT PRIMARY KEY,
+    wu_id TEXT NOT NULL REFERENCES work_units(wu_id),
+    artifact_type TEXT NOT NULL CHECK(artifact_type IN ('commit','diff','file','test_report','build_log','benchmark')),
+    sha TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '',
+    relation TEXT NOT NULL CHECK(relation IN ('produced','modified','verified_by','documented_by')),
+    is_sync INTEGER NOT NULL DEFAULT 0 CHECK(is_sync IN (0,1)),
+    mixed_commit INTEGER NOT NULL DEFAULT 0 CHECK(mixed_commit IN (0,1)),
+    created_at TEXT NOT NULL,
+    anchor_seq INTEGER NOT NULL, anchor_hash TEXT NOT NULL, row_digest TEXT NOT NULL
+);"""
+TABLE_OUTCOMES = """
+CREATE TABLE IF NOT EXISTS outcomes (
+    outcome_id TEXT PRIMARY KEY,
+    wu_id TEXT NOT NULL REFERENCES work_units(wu_id),
+    kind TEXT NOT NULL CHECK(kind IN ('tests_passed','build_ok','manual_check','benchmark','reasoning_review','none')),
+    verdict TEXT NOT NULL CHECK(verdict IN ('pass','fail','partial','unknown')),
+    evidence_hash TEXT,
+    runner TEXT CHECK(runner IS NULL OR runner IN ('human','agent','ci')),
+    ran_at TEXT NOT NULL, created_at TEXT NOT NULL,
+    anchor_seq INTEGER NOT NULL, anchor_hash TEXT NOT NULL, row_digest TEXT NOT NULL
+);"""
+TABLE_USAGE_TRANSITIONS = """
+CREATE TABLE IF NOT EXISTS usage_transitions (
+    transition_id TEXT PRIMARY KEY,
+    wu_id TEXT NOT NULL REFERENCES work_units(wu_id),
+    seq INTEGER NOT NULL CHECK(seq>=1),
+    from_status TEXT NOT NULL, to_status TEXT NOT NULL,
+    reason TEXT NOT NULL, actor_id TEXT, at TEXT NOT NULL,
+    anchor_seq INTEGER NOT NULL, anchor_hash TEXT NOT NULL, row_digest TEXT NOT NULL,
+    UNIQUE(wu_id, seq)
+);"""
+V6_DDL = '\n'.join((TABLE_WORK_UNITS, TABLE_CLAIM_USAGES, TABLE_ARTIFACT_LINKS, TABLE_OUTCOMES, TABLE_USAGE_TRANSITIONS))
+
 # v4 (independent review T-01/T-02, TD-DOM-37 policy: _migrate_vN + ledger + DOWN):
 # who sent a plan revision (plan_checks.principal/session), plan-item conflicts
 # (plan_conflicts) and the review policy log; recorded in schema_migrations.
@@ -93,6 +169,10 @@ MIGRATION_V4_DDL = [
 # every write (last_write_at/last_claim_id/last_write_reason).  read_receipts is
 # append-only and stays guarded.
 IMMUTABLE=('schema_migrations','plan_conflicts','review_policy_log','binding','candidates','claims','claim_snapshots','events','reviews','transactions','idempotency','outbox','delivery_events','project_root','adoptions','plan_tasks','plan_task_versions','plan_branches','plan_checks','read_receipts')
+# AQ700 v6: the WU/Usage rows are append-only like the event log.  A status
+# change is a new usage_transitions row; a correction is a new row, never an
+# UPDATE/DELETE (the INSERT guard below also closes INSERT OR REPLACE).
+IMMUTABLE += ('work_units', 'claim_usages', 'artifact_links', 'outcomes', 'usage_transitions')
 PLAN_SOURCES=('OMH','agent')
 # Every UNIQUE constraint of each immutable table.  ``INSERT OR REPLACE`` /
 # ``OR IGNORE`` / plain ``REPLACE`` resolve a conflict by deleting the stored
@@ -120,6 +200,12 @@ IMMUTABLE_KEYS={
     'plan_branches':(('plan_task_id',),('branch',)),
     'plan_checks':(('seq',),),
     'read_receipts':(('receipt_id',),),
+    'work_units':(('wu_id',),),
+    'claim_usages':(('usage_id',),),
+    'artifact_links':(('link_id',),),
+    'outcomes':(('outcome_id',),),
+    # UNIQUE(wu_id,seq) is a second key: closing twice at the same seq is refused.
+    'usage_transitions':(('transition_id',),('wu_id','seq')),
 }
 DDL='''
 CREATE TABLE IF NOT EXISTS binding(id INTEGER PRIMARY KEY CHECK(id=1), work_ref TEXT UNIQUE NOT NULL, policy TEXT NOT NULL);
@@ -292,7 +378,7 @@ class Store:
                         c.commit()
                     except BaseException:
                         c.rollback(); raise
-            c.executescript(DDL+DELIVERY_DDL)
+            c.executescript(DDL+DELIVERY_DDL+V6_DDL)
             self._create_triggers(c)
             # AB006 migration v2 (created_at + join indexes). Additive; idempotent
             # on re-run. The v2 level is monotone, so this must run before the
@@ -330,6 +416,7 @@ class Store:
                 self._create_triggers(c)
             self._migrate_v4(c)
             self._migrate_v5(c)
+            self._migrate_v6(c)
             c.execute('BEGIN IMMEDIATE')
             try:
                 row=c.execute('SELECT * FROM binding').fetchone()
@@ -399,16 +486,35 @@ class Store:
         except BaseException:
             c.rollback(); raise
         self._create_triggers(c)
+    def _migrate_v6(self,c):
+        """v6 (AQ700 WU/Usage): additive work_units / claim_usages /
+        artifact_links / outcomes / usage_transitions.  The tables come from
+        V6_DDL (IF NOT EXISTS) and the triggers from IMMUTABLE.  Nothing is
+        backfilled and no existing table or column changes."""
+        from datetime import datetime, timezone
+        c.execute('BEGIN IMMEDIATE')
+        try:
+            for stmt in (TABLE_WORK_UNITS, TABLE_CLAIM_USAGES, TABLE_ARTIFACT_LINKS,
+                         TABLE_OUTCOMES, TABLE_USAGE_TRANSITIONS):
+                c.execute(stmt)
+            if c.execute('SELECT 1 FROM schema_migrations WHERE version=6').fetchone() is None:
+                c.execute('INSERT INTO schema_migrations(version,name,down,applied_at) VALUES(6,?,?,?)',
+                          (MIGRATION_V6_NAME,MIGRATION_V6_DOWN,datetime.now(timezone.utc).isoformat()))
+            c.commit()
+        except BaseException:
+            c.rollback(); raise
+        self._create_triggers(c)
     def migrate(self):
         """Schema-only upgrade of an existing database (no binding change): DDL, triggers,
-        v4.  Lite opens call it when user_version is below SCHEMA_VERSION."""
+        v4/v5/v6.  Lite opens call it when user_version is below SCHEMA_VERSION."""
         with closing(self.connect()) as c:
             version=c.execute('PRAGMA user_version').fetchone()[0]
             if version>=SCHEMA_VERSION or version<3: return False  # older layouts migrate through dom_start
-            c.executescript(DDL+DELIVERY_DDL)
+            c.executescript(DDL+DELIVERY_DDL+V6_DDL)
             self._create_triggers(c)
             self._migrate_v4(c)
             self._migrate_v5(c)
+            self._migrate_v6(c)
             c.execute('PRAGMA user_version = %d' % SCHEMA_VERSION)
         return True
     def _create_triggers(self,c):

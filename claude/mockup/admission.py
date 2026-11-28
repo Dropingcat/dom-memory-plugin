@@ -15,6 +15,7 @@ from . import public_dto
 from functools import wraps
 from dataclasses import replace as _replace
 from . import claim_entry as claim_entry_mod
+from . import work_item as work_item_mod
 
 REVIEW_STRICTNESS={'auto':0,'manual':1,'independent':2}
 
@@ -1383,3 +1384,26 @@ class Service:
     def distillate(self,action,source=None,distillate=None,text=None,anchors=None,by=None,note=None):
         from . import distillate as distillate_mod
         return distillate_mod.distillate(self,action,source,distillate,text,anchors,by,note)
+    # ---- AQ700 WU/Usage (mockup/work_item.py): claim@version -> WU -> artifact -> outcome.
+    # The tables are v6 of the same ledger; these tools never write claims/events.
+    @guarded
+    def work_begin(self,target,intent,target_kind='auto',branch=None,repo_id=None,manifest_sha256=None):
+        return work_item_mod.work_begin(self,target,intent,target_kind,branch,repo_id,manifest_sha256)
+    @guarded
+    def work_use(self,wu_id,claim_id,role,necessity='required',evidence_level=None):
+        return work_item_mod.work_use(self,wu_id,claim_id,role,necessity,evidence_level)
+    @guarded
+    def work_artifact(self,wu_id,artifact_type,sha=None,path=None,relation='produced',is_sync=False,mixed_commit=False):
+        return work_item_mod.work_artifact(self,wu_id,artifact_type,sha,path,relation,is_sync,mixed_commit)
+    @guarded
+    def work_outcome(self,wu_id,kind,verdict,evidence_hash=None,runner=None,ran_at=None):
+        return work_item_mod.work_outcome(self,wu_id,kind,verdict,evidence_hash,runner,ran_at)
+    @guarded
+    def work_close(self,wu_id,degree,reason):
+        return work_item_mod.work_close(self,wu_id,degree,reason)
+    @guarded
+    def work_trace(self,target,depth=2):
+        return work_item_mod.work_trace(self,target,depth)
+    @guarded
+    def work_status(self,check_every=10,branch=None):
+        return work_item_mod.work_status(self,check_every,branch)

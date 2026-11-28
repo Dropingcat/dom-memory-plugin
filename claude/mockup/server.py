@@ -215,6 +215,17 @@ LITE_SIGNATURE = {
     'dom_annotate': ({'claim_id': str, 'kind': str}, {'text': str, 'url': str, 'locator': str, 'name': str, 'value': str,
                                                       'conflict_ref': str, 'reason': str}),
     'dom_distillate': ({'action': str}, {'source': str, 'distillate': str, 'text': str, 'anchors': list, 'by': str, 'note': str}),
+    # AQ700 WU/Usage: the WorkUnit tables are v6 of the same ledger.  The
+    # identity fields (principal/session) come from the launch, never an argument.
+    'dom_work_begin': ({'target': str, 'intent': str}, {'target_kind': str, 'branch': str, 'repo_id': str,
+                                                         'manifest_sha256': str}),
+    'dom_work_use': ({'wu_id': str, 'claim_id': str, 'role': str}, {'necessity': str, 'evidence_level': str}),
+    'dom_work_artifact': ({'wu_id': str, 'artifact_type': str}, {'sha': str, 'path': str, 'relation': str,
+                                                                 'is_sync': bool, 'mixed_commit': bool}),
+    'dom_work_outcome': ({'wu_id': str, 'kind': str, 'verdict': str}, {'evidence_hash': str, 'runner': str, 'ran_at': str}),
+    'dom_work_close': ({'wu_id': str, 'degree': str, 'reason': str}, {}),
+    'dom_work_trace': ({'target': str}, {'depth': int}),
+    'dom_work_status': ({}, {'check_every': int, 'branch': str}),
     # Read-only skill router: the handler never touches the ledger, so no identity,
     # branch or review argument exists here.
     'dom_skill_select': ({}, {'step': dict, 'queue': list, 'plan_version': int, 'index_digest': str}),
@@ -269,16 +280,34 @@ def argument_hint(name):
             % (name, ', '.join(required) or 'none', ', '.join(optional) or 'none'))
 
 
+ARGUMENT_HELP_LIMIT = 500  # public_dto.HELP_LIMIT: never build help that will be cut mid-item
+
+
 def argument_help(name):
-    """Russian, imperative help for a transport argument-binding refusal."""
+    """Russian, imperative help for a transport argument-binding refusal.
+
+    The text is bounded by ``ARGUMENT_HELP_LIMIT``: a long signature (dom_claim
+    lists ~40 optional anatomy/link fields) would otherwise be truncated by
+    ``public_dto.HELP_LIMIT`` in the middle of the enumeration and lose the
+    final "Повторить вызов" step (audit A2, M1). A long signature is compacted
+    to its required arguments plus a pointer to the full card in ``dom_help``.
+    """
     if name not in SIGNATURE:
         return ('Тебе НУЖНО: 1) Вызвать dom_describe — он вернёт список инструментов профиля. '
                 '2) Выбрать имя из списка. 3) Повторить вызов.')
     required, optional = SIGNATURE[name]
-    return ('Тебе НУЖНО: 1) Передать аргументы %s строго по сигнатуре: обязательные — %s, необязательные — %s. '
+    text = ('Тебе НУЖНО: 1) Передать аргументы %s строго по сигнатуре: обязательные — %s, необязательные — %s. '
             '2) Убрать неизвестные ключи и не менять типы. 3) Помнить: profile, review_level, principal и work '
             'задаются при запуске сервера. 4) Повторить вызов.'
             % (name, ', '.join(required) or 'нет', ', '.join(optional) or 'нет'))
+    if len(text) <= ARGUMENT_HELP_LIMIT:
+        return text
+    return ('Тебе НУЖНО: 1) Передать аргументы %s строго по сигнатуре: обязательные — %s. '
+            '2) Полный список необязательных полей вернёт dom_help({"tool": "%s"}). '
+            '3) Убрать неизвестные ключи и не менять типы. '
+            '4) Помнить: profile, review_level, principal и work задаются при запуске сервера. '
+            '5) Повторить вызов.'
+            % (name, ', '.join(required) or 'нет', name))
 
 
 def strict_arguments(name, arguments):
@@ -367,6 +396,39 @@ def _handle_distillate(service, args):
                               args.get('anchors'), args.get('by'), args.get('note'))
 
 
+def _handle_work_begin(service, args):
+    return service.work_begin(args['target'], args['intent'], args.get('target_kind', 'auto'), args.get('branch'),
+                              args.get('repo_id'), args.get('manifest_sha256'))
+
+
+def _handle_work_use(service, args):
+    return service.work_use(args['wu_id'], args['claim_id'], args['role'], args.get('necessity', 'required'),
+                            args.get('evidence_level'))
+
+
+def _handle_work_artifact(service, args):
+    return service.work_artifact(args['wu_id'], args['artifact_type'], args.get('sha'), args.get('path'),
+                                 args.get('relation', 'produced'), args.get('is_sync', False),
+                                 args.get('mixed_commit', False))
+
+
+def _handle_work_outcome(service, args):
+    return service.work_outcome(args['wu_id'], args['kind'], args['verdict'], args.get('evidence_hash'),
+                                args.get('runner'), args.get('ran_at'))
+
+
+def _handle_work_close(service, args):
+    return service.work_close(args['wu_id'], args['degree'], args['reason'])
+
+
+def _handle_work_trace(service, args):
+    return service.work_trace(args['target'], args.get('depth', 2))
+
+
+def _handle_work_status(service, args):
+    return service.work_status(args.get('check_every', 10), args.get('branch'))
+
+
 def _handle_skill_select(service, args):
     # Read-only: the service (ledger, identity, review policy) is not consulted.
     return handle_dom_skill_select(
@@ -391,6 +453,16 @@ def handle_dom_skill_select(step, queue=None, plan_version=0, index_digest=''):
         raise Denied('INVALID_ARGUMENTS', field='step', hint='step is missing or not an object',
                      help=('Тебе НУЖНО: 1) Передать step — объект с title, например '
                            '{"title": "Add the sqlite migration"}. 2) Повторить вызов.'))
+    # F6: queue is the next 0-3 micro-steps (same shape as step).  A non-object
+    # element reached the pipeline as a Python TypeError -> INTERNAL_ERROR with a
+    # "retry" hint; here it is a deterministic argument refusal instead.
+    if queue is None:
+        queue = []
+    if type(queue) is not list or any(type(item) is not dict for item in queue):
+        raise Denied('INVALID_ARGUMENTS', field='queue',
+                     hint='queue must be an array of micro-step objects (each with title/context/cap)',
+                     help=('Тебе НУЖНО: 1) Передать queue как массив объектов-шагов (micro-step). '
+                           '2) Каждый элемент — объект с title, а не строка и не число.'))
     title = str(step.get('title', '') or '')
     if len(title) > SKILL_SELECT_MAX_TITLE:
         raise Denied('INVALID_FIELD', field='step.title',
@@ -524,6 +596,13 @@ HANDLERS = {
     'dom_accept': _handle_accept,
     'dom_annotate': _handle_annotate,
     'dom_distillate': _handle_distillate,
+    'dom_work_begin': _handle_work_begin,
+    'dom_work_use': _handle_work_use,
+    'dom_work_artifact': _handle_work_artifact,
+    'dom_work_outcome': _handle_work_outcome,
+    'dom_work_close': _handle_work_close,
+    'dom_work_trace': _handle_work_trace,
+    'dom_work_status': _handle_work_status,
     'dom_skill_select': _handle_skill_select,
     'dom_help': _handle_help,
     'dom_extract_submit': _handle_extract_submit,

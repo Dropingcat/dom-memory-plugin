@@ -1148,6 +1148,157 @@ HELP_DATA: dict[str, dict] = {
                  '3) comparable=false означает, что у веток нет общих logical claim. '
                  '4) Для одной ветки использовать dom_query/dom_recall.'),
     },
+    # ---- AQ700 WU/Usage ----------------------------------------------------
+    'dom_work_begin': {
+        'usage': 'dom_work_begin(target, intent, target_kind?, branch?, repo_id?, manifest_sha256?)',
+        'preconditions': [
+            'Проект открыт (dom_start), известен план (dom_plan_tree) или claim (dom_find)',
+            'Выбран intent из implement/fix/verify/refactor/investigate/document',
+        ],
+        'postconditions': [
+            'Создан WorkUnit wu-... с привязкой к плану или claim и с anchor текущей цепочки',
+            'Повтор begin для того же target+intent при открытом WU вернёт ALREADY_OPENED',
+            'next_steps ведут к dom_work_use, dom_work_artifact, dom_work_outcome, dom_work_close',
+        ],
+        'common_errors': [
+            {'code': 'INVALID_FIELD', 'cause': 'target не claim_id и не пункт плана, либо intent вне списка',
+             'fix': 'взять target из dom_find/dom_plan_tree и intent из перечня в dom_help'},
+            {'code': 'NOT_INITIALIZED', 'cause': 'база проекта ещё не создана',
+             'fix': 'сначала dom_start с запросом заказчика'},
+        ],
+        'help': ('Тебе НУЖНО: 1) Выбрать target — claim_id (dom_find) или пункт плана (П1.2, код ветки). '
+                 '2) Указать intent: implement/fix/verify/refactor/investigate/document. '
+                 '3) Получить wu_id и передавать его в dom_work_use/artifact/outcome/close. '
+                 '4) Помнить: WU неизменяем, статус меняется только добавлением перехода.'),
+    },
+    'dom_work_use': {
+        'usage': 'dom_work_use(wu_id, claim_id, role, necessity?, evidence_level?)',
+        'preconditions': [
+            'Есть открытый WorkUnit (dom_work_begin)',
+            'Известен claim_id использованной версии (dom_find / dom_claim_versions)',
+        ],
+        'postconditions': [
+            'Добавлена строка claim_usages с точной версией (record_id + claim_version) и ролью',
+            'evidence_level выведен из review_level claim, если не передан явно',
+            'Повтор той же пары claim+role вернёт ALREADY_RECORDED',
+        ],
+        'common_errors': [
+            {'code': 'INVALID_FIELD', 'cause': 'wu_id не найден, WU уже accepted, либо role/necessity вне списка',
+             'fix': 'проверить wu_id через dom_work_status; закрытый WU не пополняется — открыть новый'},
+            {'code': 'NO_SUCH_CLAIM', 'cause': 'claim_id не существует в этой базе',
+             'fix': 'найти claim через dom_find и передать его claim_id'},
+        ],
+        'help': ('Тебе НУЖНО: 1) Передать wu_id, claim_id, role (requirement/constraint/design_basis/evidence/...). '
+                 '2) Указать necessity: required/supporting/optional/background. '
+                 '3) Не указывать evidence_level без основания — сервер выведет его из review_level. '
+                 '4) Записать все claims, на которые реально опиралась работа.'),
+    },
+    'dom_work_artifact': {
+        'usage': 'dom_work_artifact(wu_id, artifact_type, sha?, path?, relation?, is_sync?, mixed_commit?)',
+        'preconditions': [
+            'Есть открытый WorkUnit',
+            'Известен commit sha, путь файла или отчёта',
+        ],
+        'postconditions': [
+            'Добавлена строка artifact_links: тип, sha/path, relation, флаги is_sync/mixed_commit',
+            'Повтор точной связки вернёт ALREADY_RECORDED',
+            'next_steps предлагают записать outcome',
+        ],
+        'common_errors': [
+            {'code': 'MISSING_FIELD', 'cause': 'не передан ни sha, ни path',
+             'fix': 'указать sha коммита/артефакта либо path файла'},
+            {'code': 'INVALID_FIELD', 'cause': 'artifact_type/relation вне списка или WU уже accepted',
+             'fix': 'выбрать тип из commit/diff/file/test_report/build_log/benchmark'},
+        ],
+        'help': ('Тебе НУЖНО: 1) Передать wu_id и artifact_type (commit для коммита). '
+                 '2) Указать sha (40/64 hex) или path. '
+                 '3) relation: produced/modified/verified_by/documented_by. '
+                 '4) mixed_commit=true, если коммит содержит чужую работу.'),
+    },
+    'dom_work_outcome': {
+        'usage': 'dom_work_outcome(wu_id, kind, verdict, evidence_hash?, runner?, ran_at?)',
+        'preconditions': [
+            'Есть открытый WorkUnit и выполненная проверка (тесты, сборка, ручная проверка)',
+            'Известен verdict: pass/fail/partial/unknown',
+        ],
+        'postconditions': [
+            'Добавлена строка outcomes с kind, verdict, evidence_hash, runner и ran_at',
+            'Последний outcome — текущее подтверждение работы',
+            'next_steps ведут к dom_work_trace и dom_work_close',
+        ],
+        'common_errors': [
+            {'code': 'INVALID_FIELD', 'cause': 'kind/verdict/runner вне списка или WU уже accepted',
+             'fix': 'выбрать kind из tests_passed/build_ok/manual_check/benchmark/reasoning_review/none'},
+            {'code': 'INVALID_FIELD', 'cause': 'wu_id не найден',
+             'fix': 'взять wu_id из dom_work_begin или dom_work_status'},
+        ],
+        'help': ('Тебе НУЖНО: 1) Передать wu_id, kind и verdict. '
+                 '2) Указать evidence_hash, если вердикт опирается на отчёт или лог. '
+                 '3) runner=ci для CI, human для человека, agent для агента (по умолчанию). '
+                 '4) Не выдавать pass без реальной проверки.'),
+    },
+    'dom_work_close': {
+        'usage': 'dom_work_close(wu_id, degree, reason)',
+        'preconditions': [
+            'WorkUnit открыт и содержит хотя бы один claim_usage',
+            'Для degree=full записаны минимум один artifact и один outcome',
+        ],
+        'postconditions': [
+            'Добавлен usage_transitions: from_status -> accepted, seq+1',
+            'Строка work_units не изменена (иммутабельна)',
+            'missing[] называет, чего не хватало для полной цепочки',
+        ],
+        'common_errors': [
+            {'code': 'INVALID_FIELD', 'cause': 'нет claim_usage, WU уже accepted, либо degree=full без artifact/outcome',
+             'fix': 'записать dom_work_use, dom_work_artifact и dom_work_outcome; либо degree=partial'},
+            {'code': 'INVALID_FIELD', 'cause': 'wu_id не найден',
+             'fix': 'взять wu_id из dom_work_status'},
+        ],
+        'help': ('Тебе НУЖНО: 1) Убедиться, что записаны usages, artifacts и outcome. '
+                 '2) Передать degree=full для полной цепочки или partial с объяснением в reason. '
+                 '3) Указать reason — он сохраняется с переходом. '
+                 '4) Помнить: закрытие добавляет строку, WU не редактируется.'),
+    },
+    'dom_work_trace': {
+        'usage': 'dom_work_trace(target, depth?)',
+        'preconditions': [
+            'Известен target: wu_id, claim_id или пункт плана',
+        ],
+        'postconditions': [
+            'Возвращены work_units, usages, artifacts, outcomes, transitions и типизированные edges',
+            'depth>1 добавляет WU, разделяющие claim с исходными',
+            'truncated=true означает, что WU больше лимита 200',
+        ],
+        'common_errors': [
+            {'code': 'INVALID_FIELD', 'cause': 'target не WU, не claim и не пункт плана, либо depth вне 1..5',
+             'fix': 'взять target из dom_work_status/dom_find/dom_plan_tree; depth 1..5'},
+        ],
+        'help': ('Тебе НУЖНО: 1) Передать target — wu_id, claim_id или пункт плана. '
+                 '2) Прочитать edges: claim@version -role-> WU -relation-> artifact, WU -outcome-> verdict. '
+                 '3) При depth>1 увидеть связанные WU через общие claims. '
+                 '4) Для незакрытых WU вызвать dom_work_status.'),
+    },
+    'dom_work_status': {
+        'usage': 'dom_work_status(check_every?, branch?)',
+        'preconditions': [
+            'Проект открыт; база содержит таблицы v6 (иначе dom_start мигрирует)',
+        ],
+        'postconditions': [
+            'Возвращены open_work_units (не accepted) и committed_count',
+            'unattributed_commits — коммиты, привязанные к WU без claim_usage',
+            'review_due=true, когда открытых WU не меньше check_every',
+        ],
+        'common_errors': [
+            {'code': 'INVALID_FIELD', 'cause': 'check_every вне 1..1000 или branch не объявлена',
+             'fix': 'передать check_every целым 1..1000; branch из dom_describe'},
+            {'code': 'NOT_INITIALIZED', 'cause': 'база проекта ещё не создана',
+             'fix': 'сначала dom_start'},
+        ],
+        'help': ('Тебе НУЖНО: 1) Вызвать dom_work_status({}) перед закрытием этапа. '
+                 '2) Разобрать open_work_units: закрыть или продолжить. '
+                 '3) Проверить unattributed_commits: у каждого коммита должен быть usage. '
+                 '4) review_due=true — пора принимать решения по открытым WU.'),
+    },
 }
 
 

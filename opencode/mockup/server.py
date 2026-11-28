@@ -215,6 +215,17 @@ LITE_SIGNATURE = {
     'dom_annotate': ({'claim_id': str, 'kind': str}, {'text': str, 'url': str, 'locator': str, 'name': str, 'value': str,
                                                       'conflict_ref': str, 'reason': str}),
     'dom_distillate': ({'action': str}, {'source': str, 'distillate': str, 'text': str, 'anchors': list, 'by': str, 'note': str}),
+    # AQ700 WU/Usage: the WorkUnit tables are v6 of the same ledger.  The
+    # identity fields (principal/session) come from the launch, never an argument.
+    'dom_work_begin': ({'target': str, 'intent': str}, {'target_kind': str, 'branch': str, 'repo_id': str,
+                                                         'manifest_sha256': str}),
+    'dom_work_use': ({'wu_id': str, 'claim_id': str, 'role': str}, {'necessity': str, 'evidence_level': str}),
+    'dom_work_artifact': ({'wu_id': str, 'artifact_type': str}, {'sha': str, 'path': str, 'relation': str,
+                                                                 'is_sync': bool, 'mixed_commit': bool}),
+    'dom_work_outcome': ({'wu_id': str, 'kind': str, 'verdict': str}, {'evidence_hash': str, 'runner': str, 'ran_at': str}),
+    'dom_work_close': ({'wu_id': str, 'degree': str, 'reason': str}, {}),
+    'dom_work_trace': ({'target': str}, {'depth': int}),
+    'dom_work_status': ({}, {'check_every': int, 'branch': str}),
     # Read-only skill router: the handler never touches the ledger, so no identity,
     # branch or review argument exists here.
     'dom_skill_select': ({}, {'step': dict, 'queue': list, 'plan_version': int, 'index_digest': str}),
@@ -385,6 +396,39 @@ def _handle_distillate(service, args):
                               args.get('anchors'), args.get('by'), args.get('note'))
 
 
+def _handle_work_begin(service, args):
+    return service.work_begin(args['target'], args['intent'], args.get('target_kind', 'auto'), args.get('branch'),
+                              args.get('repo_id'), args.get('manifest_sha256'))
+
+
+def _handle_work_use(service, args):
+    return service.work_use(args['wu_id'], args['claim_id'], args['role'], args.get('necessity', 'required'),
+                            args.get('evidence_level'))
+
+
+def _handle_work_artifact(service, args):
+    return service.work_artifact(args['wu_id'], args['artifact_type'], args.get('sha'), args.get('path'),
+                                 args.get('relation', 'produced'), args.get('is_sync', False),
+                                 args.get('mixed_commit', False))
+
+
+def _handle_work_outcome(service, args):
+    return service.work_outcome(args['wu_id'], args['kind'], args['verdict'], args.get('evidence_hash'),
+                                args.get('runner'), args.get('ran_at'))
+
+
+def _handle_work_close(service, args):
+    return service.work_close(args['wu_id'], args['degree'], args['reason'])
+
+
+def _handle_work_trace(service, args):
+    return service.work_trace(args['target'], args.get('depth', 2))
+
+
+def _handle_work_status(service, args):
+    return service.work_status(args.get('check_every', 10), args.get('branch'))
+
+
 def _handle_skill_select(service, args):
     # Read-only: the service (ledger, identity, review policy) is not consulted.
     return handle_dom_skill_select(
@@ -552,6 +596,13 @@ HANDLERS = {
     'dom_accept': _handle_accept,
     'dom_annotate': _handle_annotate,
     'dom_distillate': _handle_distillate,
+    'dom_work_begin': _handle_work_begin,
+    'dom_work_use': _handle_work_use,
+    'dom_work_artifact': _handle_work_artifact,
+    'dom_work_outcome': _handle_work_outcome,
+    'dom_work_close': _handle_work_close,
+    'dom_work_trace': _handle_work_trace,
+    'dom_work_status': _handle_work_status,
     'dom_skill_select': _handle_skill_select,
     'dom_help': _handle_help,
     'dom_extract_submit': _handle_extract_submit,

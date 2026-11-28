@@ -23,7 +23,7 @@ from pathlib import Path
 
 SERVER_MODULES = ('__init__.py', 'admission.py', 'claim_entry.py', 'delivery.py', 'dom_contract.py',
                   'llm.py', 'paths.py', 'planning.py', 'ports.py', 'projections.py', 'public_dto.py',
-                  'server.py', 'storage.py', 'watcher.py')
+                  'server.py', 'storage.py', 'watcher.py', 'work_item.py')
 
 REPO = Path(__file__).resolve().parents[1]
 

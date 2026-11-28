@@ -1761,6 +1761,87 @@ TOOL_DOCS.update({
         'returns': 'status DISTILLATE_SHOWN | PROPOSED | ALREADY_RECORDED | VALIDATED | REVIEW_FAILED | ACCEPTED | WITHDRAWN | DISPUTED | RESOLVED; source_id, source_state, distillate_id, logical_claim_id, effective{claim_id,version,origin}, versions[{claim_id,version,state,origin,text,...}], open_conflicts, failed, review, next_steps. Refusals: STATEMENT_NOT_FOUND, SPAN_NOT_FOUND, SPAN_AMBIGUOUS, NO_IMPROVEMENT, PROPOSAL_CONFLICT, REVIEW_REQUIRED, REVIEW_STALE, NOT_CURRENT, DISTILLATE_DISPUTED, DISTILLATE_LOOP.',
         'example': {'action': 'show', 'source': '<source_id>'},
     },
+    # ---- AQ700 WU/Usage: claim@version -> WorkUnit -> commit -> outcome ------
+    'dom_work_begin': {
+        'summary': 'Open a WorkUnit: what a piece of work is FOR. The target is a plan item or a claim; intent says what kind of work it is. Repeating begin for the same target+intent while that WorkUnit is open returns ALREADY_OPENED instead of a duplicate. The WU row is immutable; status lives in append-only transitions.',
+        'arguments': {
+            'target': _arg('string', True, 'A claim_id (dom_find) or a plan item (id, path П1.2 or branch code, dom_plan_tree).'),
+            'intent': _arg('string', True, 'implement | fix | verify | refactor | investigate | document.'),
+            'target_kind': _arg('string', False, 'auto (default: claim id first, else plan item), claim or plan_task.'),
+            'branch': _arg('string', False, 'Branch of the work; default: the claim origin branch or the plan item branch.'),
+            'repo_id': _arg('string', False, 'Repository identifier the work happens in.'),
+            'manifest_sha256': _arg('string', False, 'Optional 64-hex digest of the change manifest this WU is responsible for.'),
+        },
+        'returns': 'status WU_OPENED|ALREADY_OPENED, wu_id, target_kind, plan_task_id, claim_id, intent, branch, work_status, anchor_seq, anchor_hash, row_digest, next_steps.',
+        'example': {'target': '<claim_id or П1.2>', 'intent': 'implement', 'repo_id': 'local:project'},
+    },
+    'dom_work_use': {
+        'summary': 'Record one claim@version the WorkUnit took from the ledger and the role it played (requirement, constraint, design_basis, evidence, hypothesis, verification_basis, context_only, contradiction). The exact version (record_id + version) is resolved by the server; evidence_level defaults to reviewed when the claim was independently reviewed, else declared.',
+        'arguments': {
+            'wu_id': _arg('string', True, 'The WorkUnit (dom_work_begin / dom_work_status).'),
+            'claim_id': _arg('string', True, 'Any version of the claim used (dom_find / dom_claim_versions).'),
+            'role': _arg('string', True, 'requirement | constraint | design_basis | evidence | hypothesis | verification_basis | context_only | contradiction.'),
+            'necessity': _arg('string', False, 'required (default) | supporting | optional | background.'),
+            'evidence_level': _arg('string', False, 'observed | declared | reviewed | verified; default derived from the claim review level.'),
+        },
+        'returns': 'status USAGE_ADDED|ALREADY_RECORDED, usage_id, wu_id, claim_id, record_id, claim_version, role, necessity, evidence_level, anchor_seq, anchor_hash, row_digest, next_steps.',
+        'example': {'wu_id': '<wu_id>', 'claim_id': '<claim_id>', 'role': 'requirement', 'necessity': 'required'},
+    },
+    'dom_work_artifact': {
+        'summary': 'Tie an artifact to the WorkUnit: a commit, diff, file, test report, build log or benchmark. relation says what it is (produced, modified, verified_by, documented_by); is_sync/mixed_commit mark mixed or out-of-sync commits so a dirty chain stays visible. The link is append-only.',
+        'arguments': {
+            'wu_id': _arg('string', True, 'The WorkUnit.'),
+            'artifact_type': _arg('string', True, 'commit | diff | file | test_report | build_log | benchmark.'),
+            'sha': _arg('string', False, 'Artifact digest: 40/64-hex commit hash or any artifact sha. sha or path is required.'),
+            'path': _arg('string', False, 'Path of the file/report when sha is not the identifier.'),
+            'relation': _arg('string', False, 'produced (default) | modified | verified_by | documented_by.'),
+            'is_sync': _arg('boolean', False, 'true when the artifact was produced at the current ledger head.'),
+            'mixed_commit': _arg('boolean', False, 'true when the commit contains work of another WorkUnit.'),
+        },
+        'returns': 'status ARTIFACT_LINKED|ALREADY_RECORDED, link_id, wu_id, artifact_type, sha, path, relation, is_sync, mixed_commit, anchor_seq, anchor_hash, row_digest, next_steps.',
+        'example': {'wu_id': '<wu_id>', 'artifact_type': 'commit', 'sha': '<40-hex>', 'relation': 'produced'},
+    },
+    'dom_work_outcome': {
+        'summary': 'Record the outcome that confirmed (or failed) a WorkUnit: tests_passed, build_ok, manual_check, benchmark, reasoning_review or none, with verdict pass|fail|partial|unknown. Several outcomes may be recorded; the latest is the current evidence. Runner is human, agent or ci.',
+        'arguments': {
+            'wu_id': _arg('string', True, 'The WorkUnit.'),
+            'kind': _arg('string', True, 'tests_passed | build_ok | manual_check | benchmark | reasoning_review | none.'),
+            'verdict': _arg('string', True, 'pass | fail | partial | unknown.'),
+            'evidence_hash': _arg('string', False, 'Optional digest of the report/log the verdict rests on.'),
+            'runner': _arg('string', False, 'human | agent (default) | ci.'),
+            'ran_at': _arg('string', False, 'When it ran (ISO-8601); default now.'),
+        },
+        'returns': 'status OUTCOME_RECORDED, outcome_id, wu_id, kind, verdict, evidence_hash, runner, ran_at, anchor_seq, anchor_hash, row_digest, next_steps.',
+        'example': {'wu_id': '<wu_id>', 'kind': 'tests_passed', 'verdict': 'pass', 'runner': 'ci'},
+    },
+    'dom_work_close': {
+        'summary': "Accept the WorkUnit: appends one usage_transitions row (from_status -> accepted). The WU row is never edited. A WU with no claim usage cannot be accepted; degree=full also needs at least one artifact and one outcome (degree=partial names what is missing in reason).",
+        'arguments': {
+            'wu_id': _arg('string', True, 'The WorkUnit.'),
+            'degree': _arg('string', True, 'full (the chain claim->WU->artifact->outcome is complete) or partial.'),
+            'reason': _arg('string', True, 'Why the work is accepted; recorded with the transition.'),
+        },
+        'returns': 'status WORK_CLOSED, wu_id, transition_id, seq, from_status, to_status ("accepted"), degree, reason, actor_id, at, missing[], anchor_seq, anchor_hash, row_digest, next_steps.',
+        'example': {'wu_id': '<wu_id>', 'degree': 'full', 'reason': 'tests pass on the committed change'},
+    },
+    'dom_work_trace': {
+        'summary': 'Typed retrieval around one target: a WorkUnit id, a claim_id or a plan item. Returns the WorkUnits, their claim usages, artifact links, outcomes and transitions, plus typed edges (claim@version -role-> WU -relation-> artifact, WU -outcome-> kind:verdict, WU:from -transition-> to). depth>1 also pulls WorkUnits sharing a claim with the seed.',
+        'arguments': {
+            'target': _arg('string', True, 'wu_id, claim_id or plan item (id, path П1.2, branch code).'),
+            'depth': _arg('integer', False, 'Claim-sharing expansion, 1..5 (default 2).'),
+        },
+        'returns': 'status WORK_TRACE, target{kind,id,branch}, depth, work_units[], usages[], artifacts[], outcomes[], transitions[], edges[{from,relation,to,kind,evidence_level}], truncated, next_steps.',
+        'example': {'target': '<wu_id>', 'depth': 2},
+    },
+    'dom_work_status': {
+        'summary': 'Audit the WU layer: open WorkUnits (not yet accepted), commit links and which of them are unattributed (a commit tied to a WorkUnit that names no claim usage). review_due is true once at least check_every WorkUnits are open. Read-only.',
+        'arguments': {
+            'check_every': _arg('integer', False, 'Open-WorkUnit count that makes a review due, 1..1000 (default 10).'),
+            'branch': _arg('string', False, 'Only this branch.'),
+        },
+        'returns': 'status WORK_STATUS, branch, open_count, open_work_units[], committed_count, unattributed_commits[], check_every, review_due, next_steps.',
+        'example': {},
+    },
 })
 
 TOOL_DOCS['dom_claim']['summary'] += (' Required per type (refused with MISSING_FIELD otherwise; empty strings count as missing): '

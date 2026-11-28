@@ -507,6 +507,68 @@ RECORDS.update({
     },
 })
 
+# ---- AQ700 WU/Usage: claim@version -> WorkUnit -> artifact -> outcome ---------
+# The WorkUnit tables are v6 of the same ledger.  Single-row answers are closed
+# records; the read-only trace/status lists stay opaque (like TaskGraph: derived
+# projection, no ledger proof is involved).
+RECORDS['WorkUnitView'] = {
+    'wu_id': 'str', 'target_kind': 'str',
+    'plan_task_id': ('null', 'str'), 'claim_id': ('null', 'str'),
+    'intent': 'str', 'actor_type': 'str',
+    'actor_id': ('null', 'str'), 'session_id': ('null', 'str'),
+    'repo_id': ('null', 'str'), 'branch': ('null', 'str'),
+    'created_at': 'str', 'manifest_sha256': ('null', 'str'),
+    'work_status': 'str',
+    'anchor_seq': 'int', 'anchor_hash': 'str', 'row_digest': 'str',
+}
+RECORDS['WorkUnitOpened'] = dict(RECORDS['WorkUnitView'], status='str', simulated='bool',
+                                 next_steps=('list', 'NextStep'))
+RECORDS.update({
+    'UsageAdded': {
+        'status': 'str', 'simulated': 'bool', 'usage_id': 'str', 'wu_id': 'str',
+        'claim_id': 'str', 'record_id': 'str', 'claim_version': 'int',
+        'role': 'str', 'necessity': 'str', 'evidence_level': 'str',
+        'created_at': 'str', 'anchor_seq': 'int', 'anchor_hash': 'str', 'row_digest': 'str',
+        'next_steps': ('list', 'NextStep'),
+    },
+    'ArtifactLinked': {
+        'status': 'str', 'simulated': 'bool', 'link_id': 'str', 'wu_id': 'str',
+        'artifact_type': 'str', 'sha': 'str', 'path': 'str', 'relation': 'str',
+        'is_sync': 'bool', 'mixed_commit': 'bool',
+        'created_at': 'str', 'anchor_seq': 'int', 'anchor_hash': 'str', 'row_digest': 'str',
+        'next_steps': ('list', 'NextStep'),
+    },
+    'OutcomeRecorded': {
+        'status': 'str', 'simulated': 'bool', 'outcome_id': 'str', 'wu_id': 'str',
+        'kind': 'str', 'verdict': 'str',
+        'evidence_hash': ('null', 'str'), 'runner': ('null', 'str'),
+        'ran_at': 'str', 'created_at': 'str',
+        'anchor_seq': 'int', 'anchor_hash': 'str', 'row_digest': 'str',
+        'next_steps': ('list', 'NextStep'),
+    },
+    'WorkClosed': {
+        'status': 'str', 'simulated': 'bool', 'wu_id': 'str', 'transition_id': 'str',
+        'seq': 'int', 'from_status': 'str', 'to_status': 'str', 'degree': 'str', 'reason': 'str',
+        'actor_id': ('null', 'str'), 'at': 'str',
+        'missing': ('list', 'str'),
+        'anchor_seq': 'int', 'anchor_hash': 'str', 'row_digest': 'str',
+        'next_steps': ('list', 'NextStep'),
+    },
+    'WorkTrace': {
+        'status': 'str', 'simulated': 'bool', 'target': ('opaque',), 'depth': 'int',
+        'work_units': ('opaque',), 'usages': ('opaque',), 'artifacts': ('opaque',),
+        'outcomes': ('opaque',), 'transitions': ('opaque',), 'edges': ('opaque',),
+        'truncated': 'bool', 'next_steps': ('list', 'NextStep'),
+    },
+    'WorkStatus': {
+        'status': 'str', 'simulated': 'bool', 'branch': ('null', 'str'),
+        'open_count': 'int', 'open_work_units': ('opaque',),
+        'committed_count': 'int', 'unattributed_commits': ('opaque',),
+        'check_every': 'int', 'review_due': 'bool',
+        'next_steps': ('list', 'NextStep'),
+    },
+})
+
 # tool -> top-level public schema (healthy or fixed error surface)
 TOOL_RESPONSES = {
     'dom_query': 'QueryResponse',
@@ -540,6 +602,13 @@ LITE_RESPONSES = {
     'dom_annotate': ('Annotated', ('ANNOTATED',)),
     'dom_distillate': ('DistillateState', ('DISTILLATE_SHOWN', 'PROPOSED', 'ALREADY_RECORDED', 'VALIDATED',
                                            'REVIEW_FAILED', 'ACCEPTED', 'WITHDRAWN', 'DISPUTED', 'RESOLVED')),
+    'dom_work_begin': ('WorkUnitOpened', ('WU_OPENED', 'ALREADY_OPENED')),
+    'dom_work_use': ('UsageAdded', ('USAGE_ADDED', 'ALREADY_RECORDED')),
+    'dom_work_artifact': ('ArtifactLinked', ('ARTIFACT_LINKED', 'ALREADY_RECORDED')),
+    'dom_work_outcome': ('OutcomeRecorded', ('OUTCOME_RECORDED',)),
+    'dom_work_close': ('WorkClosed', ('WORK_CLOSED',)),
+    'dom_work_trace': ('WorkTrace', ('WORK_TRACE',)),
+    'dom_work_status': ('WorkStatus', ('WORK_STATUS',)),
     'dom_skill_select': ('SkillSelection', ('SKILLS_SELECTED',)),
     'dom_help': ('ToolHelp', ('OK',)),
 }

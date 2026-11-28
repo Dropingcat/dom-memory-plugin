@@ -3,8 +3,11 @@ trusted-write line, task П15.2).
 
     python -B tests/check_migration_v5.py
 
+Schema level is now v6 (AQ700 WU/Usage is additive on top of v5); the checks
+below pin that v5 is still intact at the current level.
+
 Checks:
-  1  fresh store -> user_version == 5 (SCHEMA_VERSION)
+  1  fresh store -> user_version == SCHEMA_VERSION (>= 5, v6 since AQ700)
   2  claim_sessions table exists and is creatable
   3  read_receipts table exists and is creatable
   4  insert into claim_sessions -> readback
@@ -37,10 +40,11 @@ def main() -> int:
     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     con.close()
 
-    assert version == 5, f'user_version={version} want 5'
+    assert version == SCHEMA_VERSION, f'user_version={version} want SCHEMA_VERSION={SCHEMA_VERSION}'
+    assert version >= 5, f'user_version={version} is below the v5 level'
     assert 'claim_sessions' in tables, 'claim_sessions missing'
     assert 'read_receipts' in tables, 'read_receipts missing'
-    print('  PASS v5 schema_version==5 + both tables present')
+    print('  PASS v5 schema_version=%s (>= 5) + both tables present' % version)
 
     with s.transaction() as c:
         c.execute("INSERT INTO claim_sessions(session_id, principal, branch, created_at, last_write_reason) VALUES(?,?,?,?,?)",
