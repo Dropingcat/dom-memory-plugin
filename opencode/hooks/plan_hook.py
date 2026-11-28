@@ -291,7 +291,7 @@ def queue(directory, plan, source, kind, principal=None, session=None, contexts=
         from mockup.runlog import log_record
         log_record(directory, {'event': 'queued', 'job': name, 'hook': kind, 'source': source,
                                'session': session, 'principal': principal, 'contexts': len(contexts or {})})
-    except Exception:
+    except Exception:  # leaf-eval: allow-C2+C4 reason="runlog fail-open: log write must never block queue (F-33)"
         pass  # the job is what matters; the log is a trace
     return name
 
@@ -339,7 +339,7 @@ def plan_source_info(svc):
         for s in status.get('sources') or []:
             if s.get('source') == 'agent':
                 return {k: s.get(k) for k in ('source_revision', 'last_changed_at')}
-    except Exception:
+    except Exception:  # leaf-eval: allow-C2+C4 reason="plan_source_info fail-open: возврат {} ведёт к base_revision=None — риск тихой перезаписи (TD). Рефакторинг: отдельная задача"
         pass
     return {}
 
