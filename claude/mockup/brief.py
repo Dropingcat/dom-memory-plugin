@@ -203,6 +203,9 @@ def project_brief(svc, max_chars=MAX_CHARS):
         if curr_status:
             curr_parts.append('[%s]' % curr_status)
         curr_line = 'CURRENT: ' + ' '.join(curr_parts)
+        # Three-level anchor for metrics: plan_identity / branch_code / resolved_claim_id
+        root_identity = _short(main_task, 32) + (root_id or '?')[:8] if main_task and main_task != 'not recorded' else revision or '?'
+        curr_line += '  ∎ %s/%s/%s' % (_short(root_identity, 24), curr_branch or '?', (curr_header or '?')[:8])
         # Append CAP: from header's accept (stepFromBrief parses this for skill queue)
         caps = _capabilities(curr_props)
         if caps:
