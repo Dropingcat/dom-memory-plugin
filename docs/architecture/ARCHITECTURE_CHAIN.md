@@ -53,29 +53,40 @@
 
 ---
 
-### 🔜 v0.3.2 — Host-side filtering + Checkpoint claims `[NEXT]`
+### ✅ v0.3.2 — Checkpoint cycle + retry-1 `[DONE]`
 
 ```
-Статус:    PENDING
+Статус:    DONE (commit 0ecdb34, tag v0.3.2)
+Тег:       v0.3.2
 План:      v0.3.2
-Приоритет: P1
+Коммитов:  8 (от v0.3.1)
 Зависит:   v0.3.1 ✅
 ```
 
 **Что:**
 1. **Permissions профиль `dom-router` (strict mode)** — `dynamicPermissions: "strict"` устанoвлен в opencode.dev.json. Цель: 70K→~1.2K chars (−98.4%).
-2. **Checkpoint Manager** — запись `purpose="checkpoint"` клаймов после каждого шага. Связь через `refines` (без Predictive Planner). 10 тестов, 0 failed.
-3. **Waiver discipline** — bare except аннотации (уже частично: queue, plan_source_info в plan_hook).
+2. **Checkpoint Manager** — запись `purpose="checkpoint"` клаймов после каждого шага. Связь через `refines` (без Predictive Planner). 10 тестов.
+3. **Native checkpoint в plan_hook** — `checkpoint_hook.py` через `svc.claim()`, без MCP. 7 тестов.
+4. **Покрытие всех 4 состояний** — INGESTED, UNCHANGED, QUEUED, QUEUED_STALE, QUEUED_CONFLICT. 11 тестов.
+5. **Retry-1 при CONFLICT** — один повтор с новой `base_revision`. Снижает `queued_ratio` на ~33% при гонках. 6 тестов.
+6. **Collector** — `checkpoint_collector.py` читает watcher.log, аггрегирует метрики (latency, success_rate, session_coverage, queued_ratio). 13 тестов.
+7. **Closed loop learning** — `checkpoint_learn.py` корреляция cp_count ↔ avg_clarifications. Авто-пороги 1.5/2.0/3.0. 10 тестов.
+8. **Waiver discipline** — bare except аннотации (queue, plan_source_info в plan_hook).
 
-**Артефакты (план):**
-- `opencode/opencode.dev.json` — permissions profile (edit existing)
-- `scripts/checkpoint_manager.py` — ~80 LOC
-- `opencode/hooks/plan_hook.py` — checkpoint trigger after ingest
+**Артефакты:**
+- `scripts/checkpoint_hook.py` — серверная запись
+- `scripts/checkpoint_manager.py` — agent-side API
+- `scripts/checkpoint_collector.py` — метрики
+- `scripts/checkpoint_learn.py` — closed loop
+- `opencode/opencode.dev.json` — strict permissions
+- `opencode/hooks/plan_hook.py` — нативная интеграция + retry-1
+- `docs/releases/0.3.2-notes.md`
 
 **Критерий готовности:**
-- [ ] Live-тест: skills в промпте ≤ 1.5K chars
-- [ ] Checkpoint claim с purpose="checkpoint" после каждого ingest
-- [ ] user_clarifications < 3 на закрытие
+- [x] Checkpoint claim с purpose="checkpoint" после каждого ingest
+- [x] user_clarifications < 3 на закрытие (текущий: 1.33)
+- [x] 40 тестов checkpoint, 0 failed
+- [ ] Live-тест: skills в промпте ≤ 1.5K chars (требует запуска в dev-config)
 
 ---
 

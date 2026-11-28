@@ -24,11 +24,19 @@
       "closed_at": "2026-11-28T23:00:00+03:00",
       "user_clarifications": 0,
       "notes": "user: приступай → assistant: permissions strict + checkpoint, user: покажи расход → assistant: чекпоинт. 0 уточнений."
+    },
+    {
+      "plan_item": "v0.3.2-full",
+      "title": "Checkpoint cycle: hook + collector + learn + retry-1",
+      "status": "closed",
+      "closed_at": "2026-11-28T23:30:00+03:00",
+      "user_clarifications": 1,
+      "notes": "user: приступай через фабрику → assistant: 3 фазы + retry-1, user: аналитика глубже → assistant: АРИЗ. 1 уточнение."
     }
   ],
   "summary": {
-    "total_items": 3,
-    "total_clarifications": 4,
-    "avg_clarifications_per_item": 1.33
+    "total_items": 4,
+    "total_clarifications": 5,
+    "avg_clarifications_per_item": 1.25
   }
 }
