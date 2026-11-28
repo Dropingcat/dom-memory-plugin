@@ -281,6 +281,14 @@ export async function register(ctx) {
   if (!skillQueueEnabled) {
     console.error("[dom-memory hooks] queue_producer.py not found — skill queue disabled")
   }
+  /* AQ500: the feedback bridge.  ``execute.after`` records every skill the agent
+     actually loaded; the producer records what it queued.  Both write the same
+     session sidecar (``mockup/feedback.py``), so hit/miss labels need no extra state. */
+  const feedbackRecorder = join(root, "scripts", "feedback_record.py")
+  const feedbackEnabled = existsSync(feedbackRecorder)
+  if (!feedbackEnabled) {
+    console.error("[dom-memory hooks] feedback_record.py not found — skill feedback disabled")
+  }
   /* The producer walks the skill index (~0.25 s warm) inside a model request, so it
      gets its own, shorter ceiling than the plan hooks; the result cache in the
      producer is what keeps the common case cheap. */
@@ -466,6 +474,7 @@ export async function register(ctx) {
     if (!step) return null // no plan -> no step -> no queue
     const args = ["--step", JSON.stringify(step)]
     if (domDir) args.push("--directory", domDir)
+    args.push("--session", sessionID)
     const result = run(queueProducer, args, "", sessionID, skillTimeoutMs)
     if (result.error) {
       console.warn("[dom-memory] skill-producer: timeout/error:", result.error.message)
@@ -594,6 +603,44 @@ export async function register(ctx) {
     }
   }
 
+  /* AQ500: what did the agent actually load?  A skill call arrives as the host's
+     `skill` tool (`skill` / `skill(<id>)` / a `skill.*` alias); anything else is not
+     evidence and is ignored.  The observation is advisory: a missing bridge or a
+     broken sidecar is logged and the tool result is untouched. */
+  const SKILL_TOOL_PATTERN = /^skill(?:\(|$|[._:/-])/i
+
+  const skillIdOf = (tool, args) => {
+    const direct = args?.name ?? args?.skill ?? args?.skill_id ?? args?.skillID ?? args?.id
+    if (typeof direct === "string" && direct.trim()) return direct.trim()
+    const match = /^skill\(\s*(.+?)\s*\)$/i.exec(String(tool || "").trim())
+    return match ? match[1] : ""
+  }
+
+  const recordSkillLoad = (event) => {
+    if (!feedbackEnabled) return null
+    const tool = String(event?.tool ?? event?.toolID ?? event?.name ?? "")
+    if (!SKILL_TOOL_PATTERN.test(tool)) return null
+    const args = event?.args ?? event?.input ?? {}
+    const skillId = skillIdOf(tool, args)
+    const sessionID = sessionOf(event) || (typeof event?.sessionID === "string" ? event.sessionID : "")
+    if (!skillId || !sessionID) return null
+    const argv = ["--op", "load", "--session", sessionID, "--skill", skillId]
+    if (domDir) argv.push("--directory", domDir)
+    const result = run(feedbackRecorder, argv, "", sessionID, skillTimeoutMs)
+    if (result.error) {
+      console.warn(`[dom-memory] feedback: load ${skillId} not recorded: ${result.error.message}`)
+      return null
+    }
+    try {
+      const data = JSON.parse(result.stdout)
+      if (data?.status === "OK") return data
+      console.warn(`[dom-memory] feedback: load ${skillId}: ${data?.error ?? "unexpected reply"}`)
+    } catch {
+      console.warn(`[dom-memory] feedback: load ${skillId}: unparsable reply`)
+    }
+    return null
+  }
+
   const registrations = []
 
   /* Error help: a failed DOM call injects an actionable help line as the
@@ -603,6 +650,12 @@ export async function register(ctx) {
      `execute.after` for MCP tools, so the gate waits for a live probe. */
   const helpGateEnabled = options.helpGate ?? HELP_GATE_ENABLED
   const executeAfter = (event, output) => {
+    try {
+      recordSkillLoad(event)
+    } catch (caught) {
+      /* advisory: a feedback failure never affects the tool result */
+      console.error("[dom-memory hooks] feedback:", caught)
+    }
     let result
     try {
       result = applyHelpGate(event, output, { enabled: helpGateEnabled })

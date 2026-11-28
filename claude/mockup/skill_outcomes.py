@@ -69,6 +69,15 @@ PRIOR_WEIGHT = 0.5
 WEIGHT_FLOOR = 0.0
 WEIGHT_CEILING = 1.0
 
+# Feedback-layer deltas (``mockup.feedback.StepLabels``).  They live on their own
+# vocabulary: a step label is computed from injections vs loads, not from a track.
+FEEDBACK_WEIGHT_DELTAS = {
+    'hit': 0.05,
+    'miss': -0.03,
+    'excess': -0.02,
+    'silence': 0.0,
+}
+
 
 def clamp_weight(value: float) -> float:
     return max(WEIGHT_FLOOR, min(WEIGHT_CEILING, float(value)))
@@ -81,6 +90,30 @@ def _bp(value) -> int:
     except (TypeError, ValueError):
         return 0
     return max(0, min(10000, number))
+
+
+def _feedback_deltas(label) -> dict[str, float]:
+    """Per-skill deltas of one ``StepLabels`` row (duck-typed, no import)."""
+    if label is None:
+        return {}
+    if isinstance(label, dict):
+        explicit = label.get('skill_deltas')
+        fields = label
+    else:
+        explicit = getattr(label, 'skill_deltas', None)
+        fields = None
+    if isinstance(explicit, dict):
+        return {str(skill): float(delta) for skill, delta in explicit.items()}
+    deltas: dict[str, float] = {}
+    for field_name in ('hit', 'miss', 'excess'):
+        delta = FEEDBACK_WEIGHT_DELTAS.get(field_name, 0.0)
+        values = fields.get(field_name, ()) if fields is not None else getattr(label, field_name, ())
+        for skill in values or ():
+            name = str(skill or '').strip()
+            if name:
+                deltas[name] = round(deltas.get(name, 0.0) + delta, 6)
+    return deltas
+
 
 
 @dataclass(frozen=True)
@@ -230,6 +263,33 @@ class OutcomeTracker:
             weights[event.group] = clamp_weight(round(current + delta, 6))
         return weights
 
+    def update_weights_from_feedback(self, labels,
+                                     current_weights: Optional[dict[str, float]] = None
+                                     ) -> dict[str, float]:
+        """Apply the feedback layer's ``StepLabels`` to per-SKILL weights.
+
+        A step label already compared what the router queued with what the agent
+        loaded, so it needs no track bookkeeping here: ``hit`` +0.05, ``miss`` -0.03,
+        ``excess`` -0.02.  A skill not in ``current_weights`` starts at the prior, and
+        every result is clipped into the prior's 0..1 band (a learned value can never
+        leave the range the priors live in).  The input mapping is not mutated.
+
+        ``labels`` is duck-typed (``hit``/``miss``/``excess`` sequences, optionally a
+        ``skill_deltas`` mapping) so this module never imports the feedback layer.
+        """
+        weights: dict[str, float] = {}
+        for name, value in (current_weights or {}).items():
+            try:
+                weights[str(name)] = clamp_weight(float(value))
+            except (TypeError, ValueError):
+                continue
+        for label in labels or ():
+            for skill, delta in _feedback_deltas(label).items():
+                current = weights.get(skill, PRIOR_WEIGHT)
+                weights[skill] = clamp_weight(round(current + delta, 6))
+        return weights
+
+
     def tracks_invariant(self) -> bool:
         """Assert the C2 invariant: no track substitution is stored.
 
@@ -280,6 +340,7 @@ class OutcomeTracker:
 
 
 __all__ = [
+    'FEEDBACK_WEIGHT_DELTAS',
     'LABELS_BY_TRACK',
     'LABEL_ERROR',
     'LABEL_EXCESS',

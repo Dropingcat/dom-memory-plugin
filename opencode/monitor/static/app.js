@@ -195,6 +195,86 @@ async function renderHealth() {
   setStatus(health.chain_status === "CHAIN_OK" ? "chain OK" : "ATTENTION", health.chain_status === "CHAIN_OK" ? "ok" : "bad")
 }
 
+function metricText(value, digits = 2) {
+  if (value === null || value === undefined) return "—"
+  if (typeof value === "number") return String(Number(value.toFixed(digits)))
+  return String(value)
+}
+
+function rateText(value) {
+  if (value === null || value === undefined) return "—"
+  return `${(Number(value) * 100).toFixed(0)}%`
+}
+
+function renderMetricsBlockers(data) {
+  const inv = data.i_invariants || {}
+  const comp = data.computational || {}
+  const blockers = []
+  if (!inv.I4_no_extra_skills) {
+    blockers.push(`I4: ${comp.skills_in_prompt_count ?? "?"} skills in prompt > queued + 2 — host permissions not applied`)
+  }
+  if (!inv.I3_under_5pct) {
+    blockers.push(`I3: DOM block is ${metricText(comp.injection_overhead_pct)}% of the prompt — target <5%`)
+  }
+  if (!inv.I6_fail_open) blockers.push("I6: hook error observed — prompt assembly is not fail-open")
+  if (comp.cap_coverage === 0) blockers.push("CAP coverage 0% — accept a capability on the current step")
+  if (comp.queue_hit_rate === 0) blockers.push("queue hit rate 0 — router falls back to skill_search")
+  if (comp.notes_present === false) blockers.push("no DOM notes in the latest snapshot")
+  if (!blockers.length) blockers.push("none")
+  return blockers
+}
+
+async function renderMetrics() {
+  const data = await api("/api/metrics")
+  const inv = data.i_invariants || {}
+  const comp = data.computational || {}
+  const ops = data.operational || {}
+  const strat = data.strategic || {}
+
+  $("metrics-invariants").replaceChildren(...Object.entries(inv).map(([key, ok]) =>
+    el("span", {
+      class: `chip ${ok ? "ok" : "bad"}`,
+      title: key,
+      text: `${key.split("_")[0]} ${ok ? "PASS" : "FAIL"}`,
+    })
+  ))
+
+  const reduction = Number(comp.skills_reduction_pct ?? 0)
+  $("metrics-reduction").replaceChildren(
+    el("span", { text: `${reduction.toFixed(1)}%` }),
+    el("span", { class: "muted", text: `${comp.skills_in_prompt_count ?? 0} skills · ${comp.skills_in_prompt_chars ?? 0} chars` }),
+  )
+
+  const rows = [
+    ["claims", ops.claim_count ?? 0],
+    ["events", ops.event_count ?? 0],
+    ["chain", ops.chain_status ?? "—"],
+    ["plan", ops.plan_revision ?? "—"],
+    ["open items", `${ops.plan_open_items ?? 0}/${ops.plan_item_count ?? 0}`],
+    ["avg hook duration", comp.avg_hook_duration_ms === null ? "—" : `${comp.avg_hook_duration_ms} ms`],
+    ["τ-gate efficiency", metricText(comp.tau_gate_efficiency)],
+    ["queue hit rate", metricText(comp.queue_hit_rate)],
+    ["CAP coverage", rateText(comp.cap_coverage)],
+    ["injection overhead", comp.injection_overhead_pct === null ? "—" : `${comp.injection_overhead_pct}%`],
+    ["snapshots", comp.snapshot_count ?? 0],
+    ["hooks", comp.hook_count ?? 0],
+  ]
+  $("metrics-table").replaceChildren(table(["key", "value"], rows))
+
+  const trendRows = (strat.days || []).slice().reverse().map((day) => [
+    day.date,
+    day.skills_reduction_pct === null ? "—" : `${Number(day.skills_reduction_pct).toFixed(1)}%`,
+    metricText(day.queue_hit_rate),
+    metricText(day.tau_efficiency),
+    rateText(day.cap_coverage),
+  ])
+  $("metrics-trends").replaceChildren(table(["day", "skills reduction", "queue hit", "τ-gate", "CAP"], trendRows))
+
+  $("metrics-blockers").replaceChildren(...renderMetricsBlockers(data).map((text) =>
+    el("p", { class: text === "none" ? "muted" : "blocker", text })
+  ))
+}
+
 async function render() {
   if (!state.token) {
     setStatus("enter token", "bad")
@@ -205,6 +285,7 @@ async function render() {
     if (state.tab === "hooks") await renderHooks()
     if (state.tab === "claims") await renderClaims()
     if (state.tab === "plan") await renderPlan()
+    if (state.tab === "metrics") await renderMetrics()
     if (state.tab === "health") await renderHealth()
     setStatus("connected", "ok")
   } catch (error) {

@@ -5,7 +5,7 @@ Called from ``opencode/index.js`` (the context hook) through ``spawnSync``:
 
     python -B scripts/queue_producer.py \
         --step '{"step_id":"П15","title":"...","cap":["sqlite"],"context":"..."}' \
-        [--directory <dom run dir>] [--queue '[{...},{...}]'] [--no-cache]
+        [--directory <dom run dir>] [--queue '[{...},{...}]'] [--session <id>] [--no-cache]
 
 The script is a thin adapter, not a second pipeline: every decision (index walk,
 BM25, multi-marker hint, group filter, consensus, deep analysis, positional
@@ -29,6 +29,11 @@ cover); ``gap_skills_count`` is the count of indexed skills that were not select
 
 Fail-open contract: any failure prints a single ``{"status":"ERROR",...}`` object
 on stdout and exits 0.  A broken skill index must never block a model request.
+
+Feedback (AQ500): with ``--session`` the produced queue is also written to the session
+sidecar (``mockup/feedback.py``), keyed by ``(step_id, fingerprint)``.  That call is
+derived data -- a failure is swallowed and the envelope is unchanged -- and the
+``execute.after`` hook adds the agent's skill loads to the same ledger.
 
 Performance: the context hook runs on every model call, and a cold index walk
 costs ~0.5 s.  The producer therefore caches its full JSON result under a key
@@ -146,6 +151,29 @@ def cache_write(directory: Path | None, key: str, result: dict) -> None:
         pass  # the cache is an optimisation; a read-only temp dir is not an error
 
 
+def record_feedback(session: str | None, directory: Path | None, result: dict) -> None:
+    """Hand the produced queue to the session feedback tracker (AQ500).
+
+    Best-effort derived data: without ``--session`` (standalone use, tests) nothing
+    is written, and any failure is swallowed so the block still reaches the model.
+    The store de-duplicates on ``(step_id, fingerprint)``, which makes the call
+    idempotent for cache hits and idle re-emissions.
+    """
+    if not session or not isinstance(result, dict) or result.get("status") != "OK":
+        return
+    try:
+        from mockup.feedback import FeedbackStore
+
+        store = FeedbackStore.for_session(session, directory)
+        store.record_injection(
+            [str(skill) for skill in result.get("queue") or () if str(skill).strip()],
+            str(result.get("step_id") or ""),
+            str(result.get("fingerprint") or ""),
+        )
+    except Exception:  # pragma: no cover - the feedback layer is never allowed to block
+        return
+
+
 # ---------------------------------------------------------------------------
 # the pipeline adapter
 # ---------------------------------------------------------------------------
@@ -203,6 +231,8 @@ def main(argv=None) -> int:
     parser.add_argument("--step", required=True, help="micro-step as a JSON object")
     parser.add_argument("--directory", default=None, help="DOM run directory (scopes the cache)")
     parser.add_argument("--queue", default=None, help="following steps as a JSON array (prefetch)")
+    parser.add_argument("--session", default=None,
+                        help="session id: record the produced queue in the feedback sidecar")
     parser.add_argument("--no-cache", action="store_true", help="bypass the result cache")
     try:
         args = parser.parse_args(argv)
@@ -236,12 +266,14 @@ def main(argv=None) -> int:
         if not args.no_cache:
             cached = cache_read(directory, key)
             if cached is not None:
+                record_feedback(args.session, directory, cached)
                 emit(cached)
                 return 0
 
         result = build(step, queue_steps)
         if not args.no_cache:
             cache_write(directory, key, result)
+        record_feedback(args.session, directory, result)
         emit(result)
     except Exception as exc:  # the whole point: never raise into the host hook
         emit({"status": "ERROR", "error": "%s: %s" % (type(exc).__name__, str(exc)[:200])})

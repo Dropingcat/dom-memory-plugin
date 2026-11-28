@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DOM monitor</title>
-  <link rel="stylesheet" href="/static/style.css?v=0.2.6">
+  <link rel="stylesheet" href="/static/style.css?v=0.3.1">
 </head>
 <body>
   <header class="bar">
@@ -21,6 +21,7 @@
     <button type="button" data-tab="hooks" class="active">Hooks &amp; injections</button>
     <button type="button" data-tab="claims">DOM claims</button>
     <button type="button" data-tab="plan">Plan</button>
+    <button type="button" data-tab="metrics">Metrics</button>
     <button type="button" data-tab="health">Health</button>
   </nav>
 
@@ -72,12 +73,31 @@
       <pre id="plan-view" class="detail"></pre>
     </section>
 
+    <section id="metrics" class="view">
+      <div class="metrics-head">
+        <div class="pane">
+          <h2>Invariants</h2>
+          <div id="metrics-invariants" class="chips"></div>
+        </div>
+        <div class="pane">
+          <h2>Skills reduction</h2>
+          <div id="metrics-reduction" class="big">—</div>
+        </div>
+      </div>
+      <h2>Metrics</h2>
+      <div id="metrics-table" class="table"></div>
+      <h2>Daily trends</h2>
+      <div id="metrics-trends" class="table"></div>
+      <h2>Top blockers</h2>
+      <div id="metrics-blockers" class="blockers"></div>
+    </section>
+
     <section id="health" class="view">
       <h2>Health</h2>
       <div id="health-view" class="table"></div>
     </section>
   </main>
 
-  <script src="/static/app.js?v=0.2.6"></script>
+  <script src="/static/app.js?v=0.3.1"></script>
 </body>
 </html>

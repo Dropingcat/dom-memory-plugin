@@ -15,6 +15,7 @@ import sqlite3
 import sys
 import threading
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -29,6 +30,23 @@ if str(PLUGIN_ROOT) not in sys.path:
 from mockup.admission import verify_chain  # noqa: E402
 from mockup import claim_entry  # noqa: E402
 from mockup.storage import Store  # noqa: E402
+
+try:  # package import (tests, start.py)
+    from .metrics import (  # noqa: E402
+        get_computational,
+        get_i_invariants,
+        get_operational,
+        get_strategic,
+        load_snapshots,
+    )
+except ImportError:  # executed as a script: python opencode/monitor/server.py
+    from metrics import (  # noqa: E402
+        get_computational,
+        get_i_invariants,
+        get_operational,
+        get_strategic,
+        load_snapshots,
+    )
 
 MAX_SNAPSHOT_BYTES = 10 * 1024 * 1024
 MAX_HOOK_LINES = 200
@@ -491,6 +509,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/health":
                 self._json(200, _health(self.project_dir, self.directory))
+                return
+            if path == "/api/metrics":
+                hooks_data, _dropped = _read_hooks(self.project_dir, limit=1000)
+                snaps = load_snapshots(self.project_dir)
+                self._json(
+                    200,
+                    {
+                        "operational": get_operational(self.project_dir, self.directory),
+                        "computational": get_computational(self.project_dir, hooks_data, snaps),
+                        "strategic": get_strategic(self.project_dir),
+                        "i_invariants": get_i_invariants(snaps, hooks_data),
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                )
                 return
             if path == "/api/claims":
                 query = parse_qs(parsed.query)
