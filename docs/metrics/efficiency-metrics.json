@@ -1,0 +1,19 @@
+{
+  "schema": "efficiency-metric/1",
+  "items": [
+    {
+      "plan_item": "v0.3.1-close",
+      "title": "Закрытие v0.3.1: router pipeline + full cycle",
+      "status": "closed",
+      "closed_at": "2026-11-28T18:15:00+03:00",
+      "user_clarifications": 3,
+      "notes": "user: дай рапорт → assistant: отчёт → user: что упустил → assistant: simulated gap → user: боевое тестирование → ok",
+      "closed_at": null
+    }
+  ],
+  "summary": {
+    "total_items": 1,
+    "total_clarifications": 3,
+    "avg_clarifications_per_item": 3.0
+  }
+}
