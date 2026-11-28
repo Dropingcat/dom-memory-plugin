@@ -665,6 +665,21 @@ export async function register(ctx) {
       const started = performance.now()
       const notes = []
       const sessionID = sessionOf(event)
+      
+      // M5: prompt surgery — remove the Code Mode tools block (~8K chars)
+      // The catalog says "catalog is partial… use search", so removing it is legal.
+      // Fallback: if the block doesn't exist, nothing is removed.
+      if (Array.isArray(event.system)) {
+        const before = event.system.length
+        event.system = event.system.filter(b => {
+          const text = typeof b?.text === 'string' ? b.text : ''
+          return !text.startsWith('## Code Mode tools') && !text.startsWith('The following tools are available')
+        })
+        if (event.system.length < before) {
+          console.warn(`[dom-memory] prompt surgery: removed ${before - event.system.length} block(s) (catalog → search fallback)`)
+        }
+      }
+      
       const systemBefore = Array.isArray(event.system) ? event.system.length : 0
       const queued = pending.get(sessionID)
       const queuedCount = queued?.length ?? 0
