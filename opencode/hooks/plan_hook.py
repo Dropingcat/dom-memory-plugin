@@ -432,25 +432,50 @@ def main(argv=None):
             result = svc.plan_ingest(plan, args.source, session=session, base_revision=base_revision, contexts=contexts or None)
             if result.get('status') == 'PLAN_CONFLICT':
                 # B+D: a concurrent change is never silently overwritten by the hook.
-                job = queue(directory, plan, args.source, kind, principal, session, contexts)
-                print(json.dumps({'status': 'QUEUED_CONFLICT', 'job': job,
-                                  'base_revision': result.get('base_revision'), 'current_revision': result.get('current_revision'),
-                                  'changed_by': result.get('changed_by'), 'item_paths': result.get('item_paths')}), file=sys.stderr)
-                # checkpoint для QUEUED_CONFLICT
-                try:
-                    from scripts.checkpoint_hook import checkpoint_create
-                    cp_id = checkpoint_create(svc, session, principal, result.get('base_revision', '?'),
-                                              'queued_conflict', 0, directory,
-                                              extra={'job': job, 'current_revision': result.get('current_revision', '?'),
-                                                     'changed_by': result.get('changed_by', '?')})
-                    print(json.dumps({'event': 'checkpoint', 'claim_id': cp_id, 'outcome': 'queued_conflict'}), file=sys.stderr)
-                except Exception as cp_err:
-                    print('plan_hook: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
-                if kind == 'ExitPlanMode':
-                    tell_agent('The approved plan was not written: the plan changed since revision %s (by %s, items %s). '
-                               'It was queued. Read the current plan with dom_plan_tree, merge, and send it with '
-                               'dom_plan_ingest(base_revision=<current revision>).'
-                               % (result.get('base_revision'), result.get('changed_by') or '?', ', '.join(result.get('item_paths') or [])))
+                # Retry-1: читаем актуальную revision и пробуем ещё раз (гонка ~2-5ms).
+                retried = False
+                new_base = current_revision(svc)
+                if new_base and new_base != result.get('base_revision'):
+                    retry = svc.plan_ingest(plan, args.source, session=session,
+                                            base_revision=new_base, contexts=contexts or None)
+                    if retry.get('status') in ('PLAN_INGESTED', 'PLAN_UNCHANGED'):
+                        print(json.dumps({'status': 'INGESTED_RETRY', 'revision': retry.get('source_revision'),
+                                          'base_revision': result.get('base_revision'), 'new_base': new_base}), file=sys.stderr)
+                        retried = True
+                        # checkpoint для успешного retry
+                        try:
+                            from scripts.checkpoint_hook import checkpoint_create
+                            cp_id = checkpoint_create(svc, session, principal, retry.get('source_revision'),
+                                                      'ingested_retry', len(retry.get('tasks') or []), directory)
+                            print(json.dumps({'event': 'checkpoint', 'claim_id': cp_id, 'outcome': 'ingested_retry'}), file=sys.stderr)
+                        except Exception as cp_err:
+                            print('plan_hook: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
+                        if kind == 'ExitPlanMode':
+                            saved = ('The approved plan was saved as revision %s (retry after conflict, was %s).'
+                                     % (retry.get('source_revision'), result.get('base_revision')))
+                            tell_agent(saved)
+                        return 0
+                if not retried:
+                    job = queue(directory, plan, args.source, kind, principal, session, contexts)
+                    print(json.dumps({'status': 'QUEUED_CONFLICT', 'job': job,
+                                      'base_revision': result.get('base_revision'), 'current_revision': result.get('current_revision'),
+                                      'changed_by': result.get('changed_by'), 'item_paths': result.get('item_paths')}), file=sys.stderr)
+                    # checkpoint для QUEUED_CONFLICT (с отметкой retried)
+                    try:
+                        from scripts.checkpoint_hook import checkpoint_create
+                        cp_id = checkpoint_create(svc, session, principal, result.get('base_revision', '?'),
+                                                  'queued_conflict' if not new_base else 'queued_conflict_retried', 0, directory,
+                                                  extra={'job': job, 'current_revision': result.get('current_revision', '?'),
+                                                         'changed_by': result.get('changed_by', '?'),
+                                                         'retried': True, 'retry_revision': new_base})
+                        print(json.dumps({'event': 'checkpoint', 'claim_id': cp_id, 'outcome': 'queued_conflict'}), file=sys.stderr)
+                    except Exception as cp_err:
+                        print('plan_hook: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
+                    if kind == 'ExitPlanMode':
+                        tell_agent('The approved plan was not written: the plan changed since revision %s (by %s, items %s). '
+                                   'It was queued. Read the current plan with dom_plan_tree, merge, and send it with '
+                                   'dom_plan_ingest(base_revision=<current revision>).'
+                                   % (result.get('base_revision'), result.get('changed_by') or '?', ', '.join(result.get('item_paths') or [])))
                 return 0
             if result.get('status') in ('PLAN_INGESTED', 'PLAN_UNCHANGED'):
                 print(json.dumps({'status': result['status'], 'revision': result.get('source_revision')}), file=sys.stderr)
