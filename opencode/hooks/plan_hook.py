@@ -37,6 +37,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -440,6 +441,18 @@ def main(argv=None):
                         write_stamp(args.plan_file, session, principal, result.get('source_revision'), file_digest(args.plan_file))
                     except OSError as e:
                         print('plan_hook: stamp %s' % type(e).__name__, file=sys.stderr)
+                # --- checkpoint (native, без MCP) ---
+                try:
+                    from scripts.checkpoint_hook import checkpoint_create
+                    t0 = time.monotonic()
+                    cp_id = checkpoint_create(svc, session, principal,
+                                              result.get('source_revision'), 'ingested' if result.get('status') == 'PLAN_INGESTED' else 'unchanged',
+                                              len(result.get('tasks') or []), directory)
+                    elapsed_ms = round((time.monotonic() - t0) * 1000, 1)
+                    print(json.dumps({'event': 'checkpoint', 'claim_id': cp_id, 'latency_ms': elapsed_ms}), file=sys.stderr)
+                except Exception as cp_err:
+                    print('plan_hook: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
+                # --- конец checkpoint ---
                 if kind == 'ExitPlanMode':
                     saved = ('The approved plan was saved as revision %s (%d items'
                              % (result.get('source_revision'), len(result.get('tasks') or [])))
