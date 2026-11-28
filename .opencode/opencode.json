@@ -12,12 +12,28 @@
           "OPENCODE_PROJECT_DIR": "E:/opencode_harness_portable/projects/opencode-dom-memory-plugin"
         },
         "disabled": false
+      },
+      "factory": {
+        "type": "local",
+        "command": [
+          "E:/opencode_harness_portable/.venv/Scripts/python.exe",
+          "C:/Users/Arhys/.local/share/opencode/worktree/62047a/silent-falcon/projects/factory-mcp-plugin/opencode/scripts/factory_server.py"
+        ],
+        "environment": {
+          "OPENCODE_BIN": "C:/Users/Arhys/AppData/Local/ai.opencode.desktop/cli/binaries/0.2.3-superpowers-3c2e4f6db-20260901/opencode-cli.exe",
+          "CODER_ROUTER_ALLOWED_ROOTS": "E:/opencode_harness_portable/projects/opencode-dom-memory-plugin",
+          "CODER_ROUTER_TIMEOUT": "120",
+          "HARNESS_SEMANTIC_ENABLED": "1",
+          "HARNESS_TRANSPORT": "auto"
+        },
+        "disabled": false
       }
     }
   },
   "plugins": [
     "file:///E:/opencode_harness_portable/packages/opencode-harness-plugin/dist-v2/v2",
     "file:///E:/opencode_harness_portable/packages/paper-review-plugin/dist-v2/v2",
+    "file:///C:/Users/Arhys/.local/share/opencode/worktree/62047a/silent-falcon/projects/factory-mcp-plugin/opencode",
     {
       "package": "file:///E:/opencode_harness_portable/projects/opencode-dom-memory-plugin/opencode",
       "options": {
