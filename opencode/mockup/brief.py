@@ -209,6 +209,10 @@ def project_brief(svc, max_chars=MAX_CHARS):
         if curr_status:
             curr_parts.append('[%s]' % curr_status)
         curr_line = 'CURRENT: ' + ' '.join(curr_parts)
+        # Append CAP: from header's accept (stepFromBrief parses this for skill queue)
+        caps = _capabilities(curr_props)
+        if caps:
+            curr_line += ' CAP: ' + ','.join(caps)
         if curr_context:
             curr_line += '  → ' + _short(curr_context, 120)
         lines.append('  ' + curr_line)
