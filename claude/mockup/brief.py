@@ -229,7 +229,24 @@ def project_brief(svc, max_chars=MAX_CHARS):
                     parts_next.append('[' + row['status'] + ']')
                 lines.append('  ' + ' '.join(parts_next))
                 if base_next:
-                    lines.append('    ' + _short(base_next, 180))
+                    lines.append('    → ' + _short(base_next, 180))
+                else:
+                    lines.append('    ⚠ нет контекста — задай через plan_ingest(contexts={...})')
+
+        # ── CONTEXT MONITOR: detect missing contexts across ALL plan items ──
+        missing_ctx = []
+        for row in rows:
+            if row.get('parent_id'):
+                continue
+            _, p = _header(c, row)
+            if not p.get('context'):
+                missing_ctx.append(row.get('path', '?'))
+        if missing_ctx:
+            lines.append('')
+            lines.append(SEP + 'КОНТРОЛЬ КОНТЕКСТА ' + SEP)
+            for path in missing_ctx:
+                lines.append('  ⚠ ' + path + ': контекст отсутствует — аномалия')
+            lines.append('  → Исправь: dom_plan_ingest(mode="partial", contexts={"' + missing_ctx[0] + '": "..."})')
 
         # ── RISKS (only when non-empty) ──
         ids = [row['plan_task_id'] for row in lineage]
