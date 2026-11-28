@@ -132,34 +132,22 @@ def clause(context, markers):
     return ''
 
 
-def linked_claim(c, task_id, roles, limit):
-    """Latest linked work claim as (text, claim_id), or ('', '')."""
+def linked_claims_multi(c, task_id, roles, limit, max_count=3):
+    """Latest N linked work claims as a list of (text, claim_id), oldest first."""
     if not roles:
-        return '', ''
+        return []
     placeholders = ','.join('?' * len(roles))
-    row = c.execute(
+    rows = c.execute(
         'SELECT cl.id FROM task_claims tc JOIN claims cl ON cl.id=tc.claim_id '
-        'WHERE tc.plan_task_id=? AND tc.role IN (%s) ORDER BY cl.rowid DESC LIMIT 1' % placeholders,
-        (task_id,) + tuple(roles),
-    ).fetchone()
-    if row is None:
-        return '', ''
-    return distill(planning._claim_text(c, row[0]) or '', limit), row[0]
-
-
-def linked_claim_text(c, task_id, roles, limit):
-    return linked_claim(c, task_id, roles, limit)[0]
-
-
-KEYS = {
-    'current_meaning': 'meaning',
-    'why': 'why',
-    'now': 'now',
-    'vector': 'vector',
-    'boundaries': 'boundaries',
-    'tools': 'tools',
-    'gits': 'gits',
-}
+        'WHERE tc.plan_task_id=? AND tc.role IN (%s) ORDER BY cl.rowid DESC LIMIT ?' % placeholders,
+        (task_id,) + tuple(roles) + (max_count,),
+    ).fetchall()
+    out = []
+    for row in reversed(rows):
+        text = distill(planning._claim_text(c, row['id']) or '', limit)
+        if text:
+            out.append((text, row['id']))
+    return out
 
 
 def resolve(c, name, props, task_id, context='', anchor=''):
@@ -175,9 +163,14 @@ def resolve(c, name, props, task_id, context='', anchor=''):
     text, claim_id = linked_claim(c, task_id, spec.get('roles') or (), limit)
     if text:
         return {'text': text, 'source': 'claim', 'anchor': claim_id}
-    # Fallback (2026-11-28): any linked claim regardless of role or marker.
-    # Without this the chain breaks: model writes claims but promptizer never
-    # finds them because markers don't match, so step context stays "not recorded".
+    # Multi-claim synthesis (2026-11-28): show last N now claims as step chain
+    if name in ('now', 'current_meaning'):
+        claims = linked_claims_multi(c, task_id, spec.get('roles') or ('documents',), limit, 3)
+        if claims:
+            texts = [t for t, _ in claims if t]
+            if texts:
+                chain = '\n'.join('  Шаг %d: %s' % (i + 1, t) for i, t in enumerate(texts))
+                return {'text': chain, 'source': 'claim_multi', 'anchor': claims[0][1]}
     fallback = c.execute(
         'SELECT tc.role, cl.id FROM task_claims tc JOIN claims cl ON cl.id=tc.claim_id '
         'WHERE tc.plan_task_id=? AND tc.role!=\'defines\' ORDER BY cl.rowid DESC LIMIT 1',

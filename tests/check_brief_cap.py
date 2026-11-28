@@ -5,6 +5,10 @@ The CURRENT line carries ``CAP: <cap,cap>`` when the header claim has an
 ``mockup.skill_router.capabilities_from_accept``; an absent or malformed
 property renders no CAP line, so the producer gets ``cap: []``.
 
+The production path is plan -> header property -> brief: a plan item whose
+JSON declares ``accept`` (or ``acceptance``) must store that envelope on its
+header claim, otherwise no hook can ever emit ``CAP:`` (F2 of T1).
+
 Run: python -B tests/check_brief_cap.py
 """
 from __future__ import annotations
@@ -32,24 +36,30 @@ def main() -> int:
 
             svc = Service(run, profile="lite", review_mode="auto")
             svc.start(request="cap brief test")
-            svc.plan_ingest("- [ ] L2 V5 migration")
+            # 1. The production path: the acceptance criteria arrive with the plan
+            #    itself (dom_plan_ingest JSON) and land on the header claim.
+            svc.plan_ingest(json.dumps([{"title": "L2 V5 migration", "accept": [{"type": "schema"}]}]))
             with svc.store.read() as c:
                 header = c.execute(
                     "SELECT tc.claim_id FROM task_claims tc JOIN current_plan_tasks v "
                     "ON v.plan_task_id=tc.plan_task_id WHERE tc.role='defines' AND v.path='П1'"
                 ).fetchone()[0]
 
-            # 1. accept stored as JSON text (dom_annotate takes a string value).
-            svc.annotate(
-                header, "property",
-                name="accept", value=json.dumps([{"type": "schema"}], ensure_ascii=False),
-                reason="declare the acceptance kind",
-            )
             text = project_brief(svc)
             current = next(row for row in text.splitlines() if row.startswith("CURRENT"))
             assert " CAP: migration,sqlite" in current, current
 
-            # 2. A property that is not a valid accept list is not guessed away.
+            # 2. accept stored as JSON text (dom_annotate takes a string value).
+            svc.annotate(
+                header, "property",
+                name="accept", value=json.dumps([{"type": "test"}], ensure_ascii=False),
+                reason="declare the acceptance kind",
+            )
+            text = project_brief(svc)
+            current = next(row for row in text.splitlines() if row.startswith("CURRENT"))
+            assert " CAP: testing" in current, current
+
+            # 3. A property that is not a valid accept list is not guessed away.
             svc.annotate(
                 header, "property",
                 name="accept", value="not json",
@@ -58,12 +68,19 @@ def main() -> int:
             text = project_brief(svc)
             current = next(row for row in text.splitlines() if row.startswith("CURRENT"))
             assert " CAP:" not in current, current
+
+            # 4. A new plan revision that declares nothing withdraws the envelope.
+            res = svc.plan_ingest(json.dumps([{"title": "L2 V5 migration"}]))
+            assert res.get("status") == "PLAN_INGESTED", res
+            text = project_brief(svc)
+            current = next(row for row in text.splitlines() if row.startswith("CURRENT"))
+            assert " CAP:" not in current, current
         finally:
             if previous is None:
                 os.environ.pop("DOM_RUNTIME_ROOT", None)
             else:
                 os.environ["DOM_RUNTIME_ROOT"] = previous
-    print("PASS brief_cap: accept -> CAP: line, malformed accept -> no CAP")
+    print("PASS brief_cap: plan accept/annotate -> CAP: line, malformed accept -> no CAP")
     return 0
 
 

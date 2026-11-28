@@ -244,6 +244,20 @@ def project_brief(svc, max_chars=MAX_CHARS):
                 else:
                     lines.append('    ⚠ нет контекста — задай через plan_ingest(contexts={...})')
 
+        # ── VARIANT ACTIONS (children of current task) — Spec 2 ──
+        variants = children.get(current['plan_task_id'], [])
+        if variants:
+            lines.append('')
+            lines.append(SEP + 'ВАРИАНТЫ (выбери и запиши claim) ' + SEP)
+            labels = 'ABCDEFGH'
+            for idx, child in enumerate(variants[:4]):
+                h_v, p_v = _header(c, child)
+                ctx_v = p_v.get('context') or ''
+                lines.append('  %s: %s — %s' % (labels[idx], child.get('path'), _short(child.get('title'), 80)))
+                if ctx_v:
+                    lines.append('     → ' + _short(ctx_v, 180))
+            lines.append('  После выбора → dom_claim({plan_task: "%s", text: "Выбран <буква>: ...", keywords: ["variant"]})' % curr_path)
+
         # ── CONTEXT MONITOR: detect missing contexts across ALL plan items ──
         missing_ctx = []
         for row in rows:
@@ -258,6 +272,28 @@ def project_brief(svc, max_chars=MAX_CHARS):
             for path in missing_ctx:
                 lines.append('  ⚠ ' + path + ': контекст отсутствует — аномалия')
             lines.append('  → Исправь: dom_plan_ingest(mode="partial", contexts={"' + missing_ctx[0] + '": "..."})')
+
+        # ── DIFF: what changed since last step — Spec 3 ──
+        diff_ids = [row['plan_task_id'] for row in lineage]
+        if diff_ids:
+            diff_ph = ','.join('?' * len(diff_ids))
+            diffs = []
+            recent_claims = c.execute(
+                'SELECT cl.id, cl.raw FROM claims cl WHERE cl.id IN '
+                '(SELECT tc.claim_id FROM task_claims tc '
+                'WHERE tc.plan_task_id IN (%s) AND tc.role!=\'defines\') '
+                'ORDER BY cl.rowid DESC LIMIT 5' % diff_ph,
+                diff_ids,
+            ).fetchall()
+            for row in recent_claims:
+                t = planning._claim_text(c, row['id']) or ''
+                if 'Сейчас:' in t or 'Шаг' in t or 'выбран' in t:
+                    diffs.append('✓ Записан claim: ' + _short(t, 80))
+            if diffs:
+                lines.append('')
+                lines.append(SEP + 'НОВОЕ С ПРОШЛОГО ШАГА ' + SEP)
+                for d in diffs[:3]:
+                    lines.append('  ' + d)
 
         # ── RISKS (only when non-empty) ──
         ids = [row['plan_task_id'] for row in lineage]

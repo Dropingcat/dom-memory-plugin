@@ -1,10 +1,12 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 import test from "node:test"
 
-import { stepFromBrief } from "../opencode/index.js"
+import { register, stepFromBrief } from "../opencode/index.js"
 import { computeFingerprint } from "../opencode/gates/tau_gate.js"
 
 const PY = process.env.DOM_PYTHON || process.env.PYTHON_BIN || "python"
@@ -65,4 +67,110 @@ test("producer state and the JS tau-gate hash the same sigma", () => {
   assert.equal(computeFingerprint(data.state), data.fingerprint)
   assert.equal(data.state.indexDigest, data.index_digest)
   assert.equal(data.state.stepId, data.step_id)
+})
+
+/* F1 regression: the producer block must reach the request under assembly.  The
+   keyed instruction entry is attempted first (the live host accepts it silently),
+   so the block only counts as delivered when it is observed in `event.system`. */
+test("skill-queue reaches the context request (F1 regression)", async () => {
+  const base = mkdtempSync(join(tmpdir(), "dom-skill-queue-"))
+  const root = join(base, "plugin")
+  const project = join(base, "project")
+  const plans = join(project, "plans")
+  for (const dir of [join(root, "hooks"), join(root, "scripts"), plans]) mkdirSync(dir, { recursive: true })
+  writeFileSync(join(root, "hooks", "plan_hook.py"), "import sys\nsys.exit(0)\n", "utf8")
+
+  const brief = [
+    "[DOM MEMORY INDEX] plan r7 · 1 items / 1 open · 3 claims · CHAIN_OK",
+    'CURRENT: П2 "Add sqlite migration" [pending] anchor abcdef12 CAP: sqlite,migration',
+  ].join("\n")
+  writeFileSync(
+    join(root, "hooks", "plan_check_hook.py"),
+    `import sys\nsys.stdout.write(${JSON.stringify(brief)})\n`,
+    "utf8",
+  )
+
+  const BLOCK = "use: sqlite-migration (sqlite,migration)"
+  writeFileSync(
+    join(root, "scripts", "queue_producer.py"),
+    `import json, sys
+args = sys.argv
+step = json.loads(args[args.index("--step") + 1])
+cap = list(step.get("cap") or [])
+state = {"stepId": step.get("step_id", ""), "capSet": cap, "categoryHint": "",
+         "markers": [], "planVersion": int(step.get("plan_version") or 0), "indexDigest": "idx-f1"}
+print(json.dumps({"status": "OK", "step_id": step.get("step_id", ""), "plan_version": state["planVersion"],
+                  "index_digest": "idx-f1", "state": state, "block_text": ${JSON.stringify(BLOCK)},
+                  "queue": ["sqlite-migration"], "gaps": [], "confidence_bp": 6500}, ensure_ascii=False))
+`,
+    "utf8",
+  )
+
+  const handlers = {}
+  const puts = []
+  const ctx = {
+    options: {
+      pluginRoot: root,
+      projectDir: project,
+      planDir: plans,
+      pythonPath: PY,
+      timeoutMs: 30000,
+      skillTimeoutMs: 30000,
+    },
+    location: { directory: project },
+    session: {
+      hook: async (name, fn) => {
+        handlers[name] = fn
+        return { dispose() {} }
+      },
+      instructions: { entry: { put: (key, value) => puts.push([key, value]) } },
+    },
+  }
+  const cleanup = await register(ctx)
+  const logged = []
+  const original = console.log
+  console.log = (...args) => logged.push(args.join(" "))
+  try {
+    const sessionID = `skill-queue-${process.pid}-${Date.now()}`
+    await handlers.prompt({ sessionID, prompt: { text: "go" } })
+    assert.equal(handlers.context instanceof Function, true, "context hook must be registered")
+
+    const event = { sessionID, system: [] }
+    await handlers.context(event)
+
+    const texts = event.system.map((block) => (typeof block?.text === "string" ? block.text : ""))
+    assert.equal(texts.filter((text) => text.includes(BLOCK)).length, 1, JSON.stringify(texts))
+    // The entry was attempted, but the observed delivery is the request array.
+    assert.equal(puts.length, 1)
+    assert.equal(puts[0][0], "dom.skill-queue")
+    assert.ok(
+      logged.some((line) => /skill-queue injected via system: sqlite-migration/.test(line)),
+      logged.join("\n"),
+    )
+
+    // A throwing entry must not lose the block: the fallback delivers and warns.
+    const warnings = []
+    const originalWarn = console.warn
+    console.warn = (...args) => warnings.push(args.join(" "))
+    try {
+      const secondSession = `${sessionID}-entry-error`
+      ctx.session.instructions.entry.put = () => {
+        throw new Error("entry unavailable")
+      }
+      await handlers.prompt({ sessionID: secondSession, prompt: { text: "go" } })
+      const second = { sessionID: secondSession, system: [] }
+      await handlers.context(second)
+      assert.ok(second.system.some((block) => String(block?.text ?? "").includes(BLOCK)), JSON.stringify(second.system))
+      assert.ok(
+        warnings.some((line) => /entry\.put failed: entry unavailable/.test(line)),
+        warnings.join("\n"),
+      )
+    } finally {
+      console.warn = originalWarn
+    }
+  } finally {
+    console.log = original
+    cleanup()
+    rmSync(base, { recursive: true, force: true })
+  }
 })
