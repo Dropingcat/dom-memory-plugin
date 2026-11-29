@@ -257,7 +257,7 @@ def _collect(conn, branch, limit, warnings):
     plan_projection = None
     if 'plan_projection_state' in tables:
         def read_proj():
-            row = conn.execute('SELECT source, source_revision, last_checked_at, last_changed_at FROM plan_projection_state WHERE id=1').fetchone()
+            row = conn.execute('SELECT source, source_revision, last_checked_at, last_changed_at FROM plan_projection_state').fetchone()
             return dict(row) if row else None
         plan_projection = _section(warnings, 'plan_projection', read_proj, None)
     # ---- plan_tree ---------------------------------------------------------------
@@ -266,10 +266,12 @@ def _collect(conn, branch, limit, warnings):
         def read_ptree():
             tree = []
             seen_branches = set()
-            for r in conn.execute('SELECT pb.branch, pt.title, pt.plan_task_id FROM plan_branches pb JOIN plan_tasks pt ON pt.plan_task_id=pb.plan_task_id ORDER BY pb.branch'):
+            for r in conn.execute('SELECT pb.branch, pb.parent_branch, pb.level, pb.kind, pt.external_ref FROM plan_branches pb LEFT JOIN plan_tasks pt ON pt.plan_task_id=pb.plan_task_id ORDER BY pb.branch'):
                 b = r[0]; seen_branches.add(b)
-                tree.append({'branch': b, 'plan_task_id': r[2], 'title': str(r[1])[:120] if r[1] else ''})
-            return {'items': tree, 'total': len(tree), 'in_heads': sum(1 for b in seen_branches if any(b == h[0] for h in heads))}
+                tree.append({'branch': b, 'parent_branch': r[1], 'level': r[2], 'kind': r[3],
+                            'task_ref': str(r[4] or '')[:60]})
+            return {'items': tree, 'total': len(tree), 'in_heads': sum(1 for b in seen_branches if any(b == h[0] for h in heads)),
+                    'by_level': {str(l): [t for t in tree if t['level'] == l] for l in sorted({t['level'] for t in tree})}}
         plan_tree = _section(warnings, 'plan_tree', read_ptree, None)
     adoptions = []
     if 'adoptions' in tables:
@@ -371,6 +373,11 @@ def _collect(conn, branch, limit, warnings):
     out['review_level_source'] = level_table
     out['project_root'] = project_root
     out['adoptions'] = adoptions
+    # L4: plan_projection and plan_tree
+    if plan_projection is not None:
+        out['plan_projection'] = plan_projection
+    if plan_tree is not None:
+        out['plan_tree'] = plan_tree
     return out, 'OK', out
 
 
