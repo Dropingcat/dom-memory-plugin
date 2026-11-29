@@ -35,6 +35,13 @@ def process_job(job_path: Path, directory: Path) -> dict:
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
 
+    # Mark as processing (crash recovery marker)
+    try:
+        processing_path = job_path.with_suffix(".processing")
+        processing_path.write_text(json.dumps({"started_at": result["started_at"]}))
+    except Exception:
+        pass
+
     try:
         # RGA structured extraction
         from scripts.rga_cycles import ExecutionContract
@@ -75,25 +82,35 @@ def process_job(job_path: Path, directory: Path) -> dict:
             "status": "failed",
             "error": f"{type(exc).__name__}: {exc}",
         })
+    finally:
+        # Clean up processing marker
+        try:
+            processing_path = job_path.with_suffix(".processing")
+            if processing_path.exists():
+                processing_path.unlink()
+        except Exception:
+            pass
 
     result["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
 
-    # Write result to watcher.log
+    # Atomic write: .tmp → rename → delete job (reverse of delete-then-write)
+    try:
+        done_dir = job_path.parent / "done"
+        done_dir.mkdir(parents=True, exist_ok=True)
+        tmp_path = done_dir / f"{job_path.stem}.result.tmp"
+        result_path = done_dir / f"{job_path.stem}.result.json"
+        tmp_path.write_text(json.dumps(result, ensure_ascii=False, indent=2))
+        tmp_path.rename(result_path)  # atomic on same filesystem
+        job_path.unlink()  # delete job only AFTER done file exists
+    except Exception:
+        pass
+
+    # Write result to watcher.log (fail-open)
     log_path = directory / "watcher.log"
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"event": "eanchor_worker", **result}) + "\n")
-    except Exception:
-        pass
-
-    # Move job to done
-    try:
-        done_dir = job_path.parent / "done"
-        done_dir.mkdir(parents=True, exist_ok=True)
-        result_path = done_dir / f"{job_path.stem}.result.json"
-        result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2))
-        job_path.unlink()
     except Exception:
         pass
 

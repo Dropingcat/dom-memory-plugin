@@ -104,27 +104,28 @@ def main(argv=None):
                         rga = ExecutionContract()
                         extraction = rga.extract(text)
                         evidence = rga.search_evidence(extraction)
-                        # Queue async job for full E-Anchor processing
+                        # Queue async job for full E-Anchor processing (with dedup)
                         try:
                             inbox = directory / "inbox"
                             inbox.mkdir(parents=True, exist_ok=True)
-                            job = {"op": "eanchor", "claim_id": cid, "claim_text": text,
-                                   "mode": "deep" if extraction.missing_terms else "full",
-                                   "queued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                                   "session": session or "unknown"}
-                            (inbox / f"eanchor_{cid[:12]}.json").write_text(
-                                json.dumps(job, ensure_ascii=False))
+                            session_id = session or "unknown"
+                            job_filename = f"eanchor_{session_id[:12]}_{cid[:12]}.json"
+                            job_path = inbox / job_filename
+                            # Dedup: skip if job already queued
+                            if not job_path.exists():
+                                job = {"op": "eanchor", "claim_id": cid,
+                                       "claim_text": text, "session": session_id,
+                                       "mode": "deep" if extraction.missing_terms else "full",
+                                       "queued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+                                job_path.write_text(json.dumps(job, ensure_ascii=False))
                         except Exception as q_err:
                             print('eanchor_queue: %s' % type(q_err).__name__, file=sys.stderr)
                         # Quick verdict preview (sync, deterministic, no LLM)
-                        verdict_preview = "PENDING"
-                        if evidence.results_found:
-                            verdict_preview = "ADOPT"
-                        elif extraction.missing_terms:
-                            verdict_preview = "ANALYZING"
-                        print('[DOM project memory] Concept [%s] %s: queued E-Anchor (RGA: subj=%s, ev=%s, verdict=%s)' %
-                              (cid[:8], candidate.name, extraction.subject[:20] if extraction.subject else '-',
-                               'T' if evidence.results_found else 'F', verdict_preview), file=sys.stderr)
+                        # Only PENDING — never ADOPT without worker confirmation
+                        print('[DOM project memory] Concept [%s] %s: queued E-Anchor (RGA: subj=%s, ev=%s)' %
+                              (cid[:8], candidate.name,
+                               extraction.subject[:20] if extraction.subject else '-',
+                               'T' if evidence.results_found else 'F'), file=sys.stderr)
                 except Exception as inner:
                     print('eanchor_claim: %s -> %s' % (cid[:12], type(inner).__name__), file=sys.stderr)
         except ModuleNotFoundError:
@@ -138,14 +139,29 @@ def main(argv=None):
                 for result_file in sorted(done_dir.glob("eanchor_*.result.json"))[:3]:
                     result = json.loads(result_file.read_text(encoding="utf-8"))
                     if result.get("status") == "completed":
-                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s, blockers=%s)' %
+                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s)' %
                               (result.get("subject", "?"), result.get("verdict", "?"),
-                               result.get("trace_id", "?")[:8], 'Y' if result.get("missing_terms") else 'N'),
+                               result.get("trace_id", "?")[:8]),
                               file=sys.stderr)
                     elif result.get("status") == "failed":
                         print('[DOM project memory] E-Anchor: %s -> FAILED (%s)' %
                               (result.get("claim_id", "?")[:8], result.get("error", "?")[:40]),
                               file=sys.stderr)
+            # Stale job detection: warn if jobs pending for > 60s
+            inbox_dir = directory / "inbox"
+            if inbox_dir.is_dir():
+                now = time.time()
+                for job_file in sorted(inbox_dir.glob("eanchor_*.json"))[:3]:
+                    try:
+                        job = json.loads(job_file.read_text(encoding="utf-8"))
+                        queued = job.get("queued_at", "")
+                        # Simple age check: if file older than 60s, worker may be offline
+                        age = now - job_file.stat().st_mtime
+                        if age > 60:
+                            print('[DOM project memory] E-Anchor: %s pending for %.0fs — worker may be offline' %
+                                  (job_file.stem[:16], age), file=sys.stderr)
+                    except Exception:
+                        pass
         except Exception as e:
             print('eanchor_results: %s' % type(e).__name__, file=sys.stderr)
         check_every = int(os.environ.get('DOM_CHECK_EVERY') or 10)
