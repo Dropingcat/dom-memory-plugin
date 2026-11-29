@@ -80,52 +80,74 @@ def main(argv=None):
                     print(res['line'])
             except Exception as e:
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
-        # E-Anchor Engine: detect spec_variant claims and trigger pipeline (L0-L5)
+        # E-Anchor Engine: detect spec_variant claims, queue async processing
         try:
             from scripts.eanchor_trigger import detect_spec_variant, check_duplicate
-            from scripts.eanchor_orchestrator import run_pipeline, MODES
             from scripts.rga_cycles import ExecutionContract
-            import json, base64
+            import base64
             with svc.store.read() as c:
                 variant_claims = c.execute(
-                    "SELECT c.claim_id, c.body_b64, c.item_ext FROM claims c "
+                    "SELECT c.claim_id, c.body_b64 FROM claims c "
                     "JOIN claim_anatomy a ON a.claim_id=c.claim_id "
                     "WHERE a.purpose = 'spec_variant' AND c.archived=0 "
                     "ORDER BY c.created_at DESC LIMIT 5"
                 ).fetchall()
             for row in variant_claims:
-                cid, b64_body, item_ext = row
+                cid, b64_body = row
                 try:
                     body = json.loads(base64.b64decode(b64_body).decode()) if b64_body else {}
                     text = body.get("text", "") if isinstance(body, dict) else str(body)
                     props = {"claim_id": cid, "anatomy": {"purpose": "spec_variant", "keywords": body.get("keywords", [])}}
                     candidate = detect_spec_variant(text, props)
-                    if candidate and not check_duplicate(candidate, []):
-                        # RGA v2: structured extraction + evidence scan before heuristics
+                    if candidate:
+                        # RGA quick extract for preview (sync, cheap, no LLM)
                         rga = ExecutionContract()
                         extraction = rga.extract(text)
                         evidence = rga.search_evidence(extraction)
-                        concept_dict = {"concept_id": cid, "name": candidate.name,
-                                        "claim_text": text, "source_ref": evidence.tool_used if evidence.results_found else None,
-                                        "purpose": "spec_variant", "evidence_summary": evidence.summary}
-                        mode = "full"
-                        trace = run_pipeline(concept_dict, mode=mode)
-                        verdict_str = trace.decision.verdict if trace.decision else "ERROR"
-                        print('[DOM project memory] E-Anchor [%s] %s: %s -> %s  (RGA: subj=%s, ev=%s)' %
-                              (trace.trace_id[:8], candidate.name, mode.upper(), verdict_str,
-                               extraction.subject[:20] if extraction.subject else '-',
-                               'T' if evidence.results_found else 'F'), file=sys.stderr)
-                        # Integration checkpoint
+                        # Queue async job for full E-Anchor processing
                         try:
-                            from scripts.checkpoint_hook import checkpoint_create
-                            checkpoint_create(svc, session, principal, trace.trace_id[:8],
-                                              'heuristic_' + verdict_str.lower(), 0, directory)
-                        except Exception as cp_err:
-                            print('eanchor: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
+                            inbox = directory / "inbox"
+                            inbox.mkdir(parents=True, exist_ok=True)
+                            job = {"op": "eanchor", "claim_id": cid, "claim_text": text,
+                                   "mode": "deep" if extraction.missing_terms else "full",
+                                   "queued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                                   "session": session or "unknown"}
+                            (inbox / f"eanchor_{cid[:12]}.json").write_text(
+                                json.dumps(job, ensure_ascii=False))
+                        except Exception as q_err:
+                            print('eanchor_queue: %s' % type(q_err).__name__, file=sys.stderr)
+                        # Quick verdict preview (sync, deterministic, no LLM)
+                        verdict_preview = "PENDING"
+                        if evidence.results_found:
+                            verdict_preview = "ADOPT"
+                        elif extraction.missing_terms:
+                            verdict_preview = "ANALYZING"
+                        print('[DOM project memory] Concept [%s] %s: queued E-Anchor (RGA: subj=%s, ev=%s, verdict=%s)' %
+                              (cid[:8], candidate.name, extraction.subject[:20] if extraction.subject else '-',
+                               'T' if evidence.results_found else 'F', verdict_preview), file=sys.stderr)
                 except Exception as inner:
-                    print('eanchor: claim %s -> %s' % (cid, type(inner).__name__), file=sys.stderr)
+                    print('eanchor_claim: %s -> %s' % (cid[:12], type(inner).__name__), file=sys.stderr)
+        except ModuleNotFoundError:
+            pass
         except Exception as e:
-            print('eanchor_trigger: %s' % type(e).__name__, file=sys.stderr)
+            print('eanchor_error: %s' % type(e).__name__, file=sys.stderr)
+        # Read completed E-Anchor results from done inbox and print summary
+        try:
+            done_dir = directory / "inbox" / "done"
+            if done_dir.is_dir():
+                for result_file in sorted(done_dir.glob("eanchor_*.result.json"))[:3]:
+                    result = json.loads(result_file.read_text(encoding="utf-8"))
+                    if result.get("status") == "completed":
+                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s, blockers=%s)' %
+                              (result.get("subject", "?"), result.get("verdict", "?"),
+                               result.get("trace_id", "?")[:8], 'Y' if result.get("missing_terms") else 'N'),
+                              file=sys.stderr)
+                    elif result.get("status") == "failed":
+                        print('[DOM project memory] E-Anchor: %s -> FAILED (%s)' %
+                              (result.get("claim_id", "?")[:8], result.get("error", "?")[:40]),
+                              file=sys.stderr)
+        except Exception as e:
+            print('eanchor_results: %s' % type(e).__name__, file=sys.stderr)
         check_every = int(os.environ.get('DOM_CHECK_EVERY') or 10)
         status = svc.plan_status(check_every)  # drains the inbox first
         if status.get('status') == 'CHAIN_BROKEN':  # QA004 F-26: say it, every prompt, until fixed
