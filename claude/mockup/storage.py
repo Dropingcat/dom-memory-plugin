@@ -347,6 +347,14 @@ class Store:
         else: c=sqlite3.connect(self.path,timeout=BUSY_TIMEOUT_MS/1000,isolation_level=None)
         c.row_factory=sqlite3.Row
         c.execute('PRAGMA foreign_keys=ON'); c.execute('PRAGMA synchronous=FULL'); c.execute('PRAGMA busy_timeout=%d' % BUSY_TIMEOUT_MS)
+        # WAL mode: позволяет читать во время записи (решает STORAGE_BUSY при конкурентном доступе).
+        # Если база уже существует и не в WAL, пробуем переключить (безопасно).
+        try:
+            journal = c.execute('PRAGMA journal_mode=WAL').fetchone()[0]
+            if journal not in ('wal', 'delete'):
+                pass  # unknown mode, leave as-is
+        except Exception:
+            pass  # fail-open: WAL не критичен для работы
         # Invariants are checked explicitly: ``assert`` would vanish under ``python -O``.
         if c.execute('PRAGMA foreign_keys').fetchone()[0]!=1: raise RuntimeError('PRAGMA_FOREIGN_KEYS_NOT_ENFORCED')
         if c.execute('PRAGMA synchronous').fetchone()[0]!=2: raise RuntimeError('PRAGMA_SYNCHRONOUS_NOT_FULL')

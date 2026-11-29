@@ -12,11 +12,16 @@ from checkpoint_hook import checkpoint_create  # noqa: E402
 
 
 class MockService:
-    """Mock Service object, имитирует svc.claim()."""
+    """Mock Service object, имитирует svc.claim() и svc.system()."""
     def __init__(self, fail=False, latency=0):
         self.fail = fail
         self.latency = latency
         self.last_call = None
+
+    def system(self):
+        """Системный контекст (обход gate). Возвращает context manager."""
+        import contextlib
+        return contextlib.nullcontext()
 
     def claim(self, branch, type, text, **fields):
         self.last_call = {

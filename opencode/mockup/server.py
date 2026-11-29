@@ -686,7 +686,16 @@ def build_server(service, log_path=None):
         started = time.monotonic()
         session_id = getattr(service, 'session', '') or ''
         try:
-            result = dispatch(service, name, arguments)
+            # Retry-wrapper: STORAGE_BUSY исправляется повтором через 0.5-1.5с
+            max_attempts = 3
+            for attempt in range(max_attempts):
+                result = dispatch(service, name, arguments)
+                if result.get('status') != 'STORAGE_BUSY':
+                    break
+                if attempt < max_attempts - 1:
+                    log({'tool': name, 'status': 'STORAGE_BUSY', 'attempt': attempt + 1, 'principal': service.context.principal})
+                    time.sleep(0.5 * (attempt + 1))
+                    continue
             public = public_dto.project_tool(name, result, scope=service.context.branches, profile=service.profile)
         except ToolInput as error:
             code = str(error)
