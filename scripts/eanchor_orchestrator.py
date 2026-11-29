@@ -32,6 +32,7 @@ from eanchor_heuristic import run_heuristics, HeuristicBundle
 from eanchor_weight import compute_weights, WeightMatrix
 from eanchor_route import decide_route, RouteDecision
 from eanchor_integrate import integrate, IntegrationEvent
+from block_router import classify_block
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -123,6 +124,10 @@ def run_pipeline(
         return trace
 
     try:
+        # ---- L0: Block type classification ----
+        block_type = classify_block(concept_dict.get("claim_text", ""))
+        concept_dict["_block_type"] = block_type
+
         # ---- L0: Create ConceptCandidate ----
         claim_props = {
             "purpose": concept_dict.get("purpose", ""),
