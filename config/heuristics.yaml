@@ -1,0 +1,127 @@
+# E-Anchor Heuristic Contracts — Phase 0 MVP
+
+version: "1.0"
+description: >
+  Формальные определения эвристик E14-E20.
+  Детерминированный исполнитель читает этот файл при старте.
+  Результаты прогона записываются в DOM как purpose="heuristic_trace".
+
+heuristics:
+
+  - id: E14
+    name: Overkill Check
+    description: "Проверяет, не является ли концепт избыточным для контекста проекта"
+    signature: "fn(claim_text: str, context_size: int, project_scale: int) -> Verdict"
+    thresholds:
+      overkill_if: "context_size > project_scale * 10"
+      uncertain_if: "context_size > project_scale * 5"
+    weights:
+      overkill: 0.9
+      not_overkill: 0.3
+      uncertain: 0.5
+    blind_spots:
+      - "малые проекты могут выглядеть overkill при стандартной шкале"
+    sources_cited_fallback: 1
+
+  - id: E15
+    name: Integration Check
+    description: "Проверяет совместимость компонента с существующим стеком"
+    signature: "fn(component: str, existing_stack: list[str], boundaries: list[str]) -> Verdict"
+    thresholds:
+      conflict_if: "component in existing_stack"
+      uncertain_if: "len(boundaries) == 0"
+    weights:
+      conflict: 0.85
+      ok: 0.3
+      uncertain: 0.5
+    blind_spots:
+      - "версионные конфликты не детектируются на этом уровне"
+    sources_cited_fallback: 1
+
+  - id: E16
+    name: Provenance Check
+    description: "Проверяет, определены ли ключевые термины и источники"
+    signature: "fn(defined_terms: list[str]) -> Verdict"
+    thresholds:
+      overkill_if: "len(defined_terms) < 2"
+      ok_if: "len(defined_terms) >= 3"
+    weights:
+      overkill: 0.8
+      ok: 0.4
+      uncertain: 0.6
+    blind_spots:
+      - "термины могут быть определены неявно"
+    sources_cited_fallback: 0
+
+  - id: E17
+    name: Assumption Validation Check
+    description: "Проверяет, есть ли у допущений подтверждение"
+    signature: "fn(assumptions: list[dict]) -> Verdict"
+    thresholds:
+      overkill_if: "any(not a.evidence for a in assumptions) or len(assumptions)==0"
+      ok_if: "all(a.evidence for a in assumptions)"
+    weights:
+      overkill: 0.75
+      ok: 0.35
+      uncertain: 0.55
+    blind_spots:
+      - "качество evidence не оценивается"
+    sources_cited_fallback: 0
+
+  - id: E18
+    name: Redundancy Check
+    description: "Проверяет, не дублирует ли концепт существующие"
+    signature: "fn(overlap_score: float) -> Verdict"
+    thresholds:
+      redundant_if: "overlap_score > 0.7"
+      uncertain_if: "overlap_score > 0.4"
+    weights:
+      redundant: 0.85
+      not_redundant: 0.25
+      uncertain: 0.5
+    blind_spots:
+      - "семантическое дублирование не детектируется"
+    sources_cited_fallback: 0
+
+  - id: E19
+    name: Counterfactual Check
+    description: "Глубокий анализ альтернатив — только если E14=OVERKILL"
+    signature: "fn(claim_text: str, overkill_depth: int) -> Verdict"
+    thresholds:
+      deep_overkill_if: "overkill_depth > 2"
+      possible_if: "overkill_depth <= 1"
+    weights:
+      deep_overkill: 0.95
+      possible: 0.6
+      uncertain: 0.7
+    blind_spots:
+      - "анализ требует LLM для полноты"
+    sources_cited_fallback: 1
+
+  - id: E20
+    name: Synthesis
+    description: "Агрегирует все предыдущие вердикты в общий"
+    signature: "fn(verdicts: dict[str, Verdict]) -> Verdict"
+    thresholds:
+      always_uncertain: true  # синтез всегда UNCERTAIN — решение за Weight Matrix
+    weights:
+      always: 0.5
+    blind_spots: []
+    sources_cited_fallback: 0
+
+# Weight Matrix formulas (общие для всех эвристик)
+weight_matrix:
+  branches:
+    A_taxonomy: "avg(E14.weight * 0.7 + E19.weight * 0.3)"
+    B_architecture: "avg(E15.weight * 0.6 + E18.weight * 0.4)"
+    C_research: "avg(E16.weight * 0.3 + E17.weight * 0.3 + 0.4)"
+  verdicts:
+    ADOPT: "A > 0.7"
+    ADAPT: "0.4 <= A <= 0.7 and B > 0.5"
+    REJECT: "A < 0.4 and B < 0.5"
+    DEFER: "else"
+
+# Миграционный триггер
+migration:
+  from_yaml_to_dom_at: 50  # число эвристик, при котором мигрировать в DOM
+  current_count: 7
