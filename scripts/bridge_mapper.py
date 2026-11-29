@@ -18,10 +18,18 @@ assertion text ─────────────────────�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
 from typing import Any
+
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+CACHE_PATH = Path(__file__).resolve().parents[1] / ".dom-memory" / "claims_cache.json"
 
 
 # ---------------------------------------------------------------------------
@@ -130,8 +138,13 @@ def map_extraction(extraction: dict) -> dict[str, Any]:
     # E14: context_size — длина assertion + сложность цели
     context_size = len(assertion) + _goal_complexity(goal) * 50
 
-    # E18: overlap_score — placeholder (реальное значение из DOM fuzzy-match)
-    overlap_score = 0.0
+    # E18: overlap_score — fuzzy-match против кэша claims из DOM (если доступен)
+    try:
+        from dom_claims_cache import get_overlap_claims
+        dom_claims = get_overlap_claims(CACHE_PATH)
+        overlap_score = compute_overlap_from_dom(subject, dom_claims) if dom_claims else 0.0
+    except Exception:
+        overlap_score = 0.0  # fail-open: нет кэша = нет overlap
 
     # E19: overkill_depth — уникальные термы (без double-count)
     subject_terms_set = set(extract_terms(subject))
@@ -155,7 +168,8 @@ def map_extraction(extraction: dict) -> dict[str, Any]:
         "existing_stack": existing_stack,                  # E15: существующий стек
         "defined_terms": defined_terms,                     # E16: из subject + missing
         "assumptions": assumptions,                          # E17: mechanism → assumption
-        "overlap_score": overlap_score,                      # E18: 0.0 (placeholder)
+        "overlap_score": overlap_score,                      # E18: 0.0 (placeholder, см. compute_overlap_from_dom)
+        "_overlap_query_hint": subject.split()[0] if subject else "",  # для подстановки в dom_find
         "context_size": context_size,                        # E14: длина + сложность
         "project_scale": 10,                                 # E14: константа (настраивается)
         "overkill_depth": overkill_depth,                    # E19: количество уникальных термов
