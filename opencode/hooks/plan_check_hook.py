@@ -84,6 +84,7 @@ def main(argv=None):
         try:
             from scripts.eanchor_trigger import detect_spec_variant, check_duplicate
             from scripts.eanchor_orchestrator import run_pipeline, MODES
+            from scripts.rga_cycles import ExecutionContract
             import json, base64
             with svc.store.read() as c:
                 variant_claims = c.execute(
@@ -100,9 +101,27 @@ def main(argv=None):
                     props = {"claim_id": cid, "anatomy": {"purpose": "spec_variant", "keywords": body.get("keywords", [])}}
                     candidate = detect_spec_variant(text, props)
                     if candidate and not check_duplicate(candidate, []):
+                        # RGA v2: structured extraction + evidence scan before heuristics
+                        rga = ExecutionContract()
+                        extraction = rga.extract(text)
+                        evidence = rga.search_evidence(extraction)
+                        concept_dict = {"concept_id": cid, "name": candidate.name,
+                                        "claim_text": text, "source_ref": evidence.tool_used if evidence.results_found else None,
+                                        "purpose": "spec_variant", "evidence_summary": evidence.summary}
                         mode = "full"
-                        trace = run_pipeline({"concept_id": cid, "name": candidate.name, "claim_text": text}, mode=mode)
-                        print('[DOM project memory] E-Anchor [%s] %s: %s -> %s' % (trace.trace_id[:8], candidate.name, mode.upper(), trace.decision.verdict if trace.decision else 'ERROR'), file=sys.stderr)
+                        trace = run_pipeline(concept_dict, mode=mode)
+                        verdict_str = trace.decision.verdict if trace.decision else "ERROR"
+                        print('[DOM project memory] E-Anchor [%s] %s: %s -> %s  (RGA: subj=%s, ev=%s)' %
+                              (trace.trace_id[:8], candidate.name, mode.upper(), verdict_str,
+                               extraction.subject[:20] if extraction.subject else '-',
+                               'T' if evidence.results_found else 'F'), file=sys.stderr)
+                        # Integration checkpoint
+                        try:
+                            from scripts.checkpoint_hook import checkpoint_create
+                            checkpoint_create(svc, session, principal, trace.trace_id[:8],
+                                              'heuristic_' + verdict_str.lower(), 0, directory)
+                        except Exception as cp_err:
+                            print('eanchor: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
                 except Exception as inner:
                     print('eanchor: claim %s -> %s' % (cid, type(inner).__name__), file=sys.stderr)
         except Exception as e:

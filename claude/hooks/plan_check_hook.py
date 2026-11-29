@@ -80,6 +80,52 @@ def main(argv=None):
                     print(res['line'])
             except Exception as e:
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
+        # E-Anchor Engine: detect spec_variant claims and trigger pipeline (L0-L5)
+        try:
+            from scripts.eanchor_trigger import detect_spec_variant, check_duplicate
+            from scripts.eanchor_orchestrator import run_pipeline, MODES
+            from scripts.rga_cycles import ExecutionContract
+            import json, base64
+            with svc.store.read() as c:
+                variant_claims = c.execute(
+                    "SELECT c.claim_id, c.body_b64, c.item_ext FROM claims c "
+                    "JOIN claim_anatomy a ON a.claim_id=c.claim_id "
+                    "WHERE a.purpose = 'spec_variant' AND c.archived=0 "
+                    "ORDER BY c.created_at DESC LIMIT 5"
+                ).fetchall()
+            for row in variant_claims:
+                cid, b64_body, item_ext = row
+                try:
+                    body = json.loads(base64.b64decode(b64_body).decode()) if b64_body else {}
+                    text = body.get("text", "") if isinstance(body, dict) else str(body)
+                    props = {"claim_id": cid, "anatomy": {"purpose": "spec_variant", "keywords": body.get("keywords", [])}}
+                    candidate = detect_spec_variant(text, props)
+                    if candidate and not check_duplicate(candidate, []):
+                        # RGA v2: structured extraction + evidence scan before heuristics
+                        rga = ExecutionContract()
+                        extraction = rga.extract(text)
+                        evidence = rga.search_evidence(extraction)
+                        concept_dict = {"concept_id": cid, "name": candidate.name,
+                                        "claim_text": text, "source_ref": evidence.tool_used if evidence.results_found else None,
+                                        "purpose": "spec_variant", "evidence_summary": evidence.summary}
+                        mode = "full"
+                        trace = run_pipeline(concept_dict, mode=mode)
+                        verdict_str = trace.decision.verdict if trace.decision else "ERROR"
+                        print('[DOM project memory] E-Anchor [%s] %s: %s -> %s  (RGA: subj=%s, ev=%s)' %
+                              (trace.trace_id[:8], candidate.name, mode.upper(), verdict_str,
+                               extraction.subject[:20] if extraction.subject else '-',
+                               'T' if evidence.results_found else 'F'), file=sys.stderr)
+                        # Integration checkpoint
+                        try:
+                            from scripts.checkpoint_hook import checkpoint_create
+                            checkpoint_create(svc, session, principal, trace.trace_id[:8],
+                                              'heuristic_' + verdict_str.lower(), 0, directory)
+                        except Exception as cp_err:
+                            print('eanchor: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
+                except Exception as inner:
+                    print('eanchor: claim %s -> %s' % (cid, type(inner).__name__), file=sys.stderr)
+        except Exception as e:
+            print('eanchor_trigger: %s' % type(e).__name__, file=sys.stderr)
         check_every = int(os.environ.get('DOM_CHECK_EVERY') or 10)
         status = svc.plan_status(check_every)  # drains the inbox first
         if status.get('status') == 'CHAIN_BROKEN':  # QA004 F-26: say it, every prompt, until fixed
@@ -103,6 +149,37 @@ def main(argv=None):
         # Baseline pointer: keep the plan/claims index visible even when no
         # check is due and no plan file arrived.  Pointers only; no claim bodies.
         if status.get('has_plan'):
+            try:
+                # P6.1: Pre-flight Schema Sync Gate — проверка схемы перед brief
+                from scripts.schema_sync_gate import run_gate
+                gate_result = run_gate(directory, principal=principal or 'plan_check_hook')
+                if gate_result.get('migrated', 0) > 0:
+                    print('[DOM project memory] schema_sync_gate: migrated %d item(s) to v2'
+                          % gate_result['migrated'], file=sys.stderr)
+            except Exception as e:
+                print('plan_check_hook: schema_sync_gate %s' % type(e).__name__, file=sys.stderr)
+            # П9.1: check schema_version for all plan items and log mismatches
+            try:
+                from mockup import planning
+                from scripts.schema_sync_gate import SCHEMA_VERSION_KEY, REQUIRED_SCHEMA_VERSION
+                with svc.store.read() as c:
+                    items = [dict(row) for row in c.execute(
+                        "SELECT v.*, b.branch FROM current_plan_tasks v "
+                        "LEFT JOIN plan_branches b ON b.plan_task_id=v.plan_task_id "
+                        "WHERE v.archived=0 ORDER BY v.path"
+                    )]
+                for item in items:
+                    with svc.store.read() as c2:
+                        hdr = planning._header_claim(c2, item['plan_task_id'])
+                        if not hdr:
+                            continue
+                        props = planning._properties(c2, hdr) or {}
+                        sv = props.get(SCHEMA_VERSION_KEY, '1.0')
+                        branch = item.get('branch') or '?'
+                    print('[schema_version] branch=%s schema=%s required=%s' %
+                          (branch, sv, REQUIRED_SCHEMA_VERSION), file=sys.stderr)
+            except Exception as e:
+                print('plan_check_hook: schema_version check %s' % type(e).__name__, file=sys.stderr)
             try:
                 from mockup.brief import project_brief
                 print(project_brief(svc))
