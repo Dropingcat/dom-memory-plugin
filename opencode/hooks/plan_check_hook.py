@@ -81,34 +81,50 @@ def main(argv=None):
             except Exception as e:
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
         # E-Anchor Engine: detect spec_variant claims and trigger pipeline (L0-L5)
+        eanchor_processed = set()
         try:
             from scripts.eanchor_trigger import detect_spec_variant, check_duplicate
             from scripts.eanchor_orchestrator import run_pipeline, MODES
             from scripts.rga_cycles import ExecutionContract
-            import json, base64
+            import base64
             with svc.store.read() as c:
                 variant_claims = c.execute(
-                    "SELECT c.claim_id, c.body_b64, c.item_ext FROM claims c "
+                    "SELECT c.claim_id, c.body_b64 FROM claims c "
                     "JOIN claim_anatomy a ON a.claim_id=c.claim_id "
                     "WHERE a.purpose = 'spec_variant' AND c.archived=0 "
                     "ORDER BY c.created_at DESC LIMIT 5"
                 ).fetchall()
             for row in variant_claims:
-                cid, b64_body, item_ext = row
+                cid, b64_body = row
                 try:
+                    if cid in eanchor_processed:
+                        continue
                     body = json.loads(base64.b64decode(b64_body).decode()) if b64_body else {}
                     text = body.get("text", "") if isinstance(body, dict) else str(body)
                     props = {"claim_id": cid, "anatomy": {"purpose": "spec_variant", "keywords": body.get("keywords", [])}}
                     candidate = detect_spec_variant(text, props)
-                    if candidate and not check_duplicate(candidate, []):
-                        # RGA v2: structured extraction + evidence scan before heuristics
+                    if candidate and not check_duplicate(candidate, list(eanchor_processed)):
+                        eanchor_processed.add(cid)
+                        # RGA v2: structured extraction feeds into E-Anchor heuristics
                         rga = ExecutionContract()
                         extraction = rga.extract(text)
                         evidence = rga.search_evidence(extraction)
-                        concept_dict = {"concept_id": cid, "name": candidate.name,
-                                        "claim_text": text, "source_ref": evidence.tool_used if evidence.results_found else None,
-                                        "purpose": "spec_variant", "evidence_summary": evidence.summary}
-                        mode = "full"
+                        # RGA data mapped to fields that E-Anchor heuristics consume:
+                        # E15 reads boundaries -> RGA missing_terms
+                        # E16 reads defined_terms -> RGA extraction fields
+                        # E17 reads assumptions -> evidence_summary
+                        concept_dict = {
+                            "concept_id": cid, "name": candidate.name,
+                            "claim_text": text,
+                            "source_ref": evidence.tool_used if evidence.results_found else None,
+                            "purpose": "spec_variant",
+                            "boundaries": extraction.missing_terms,
+                            "defined_terms": [extraction.subject, extraction.action, extraction.mechanism],
+                            "assumptions": [evidence.summary] if evidence.summary else [],
+                            "evidence_summary": evidence.summary,
+                        }
+                        # Mode selection: fast if evidence found, full if missing terms, deep if high stakes
+                        mode = "fast" if evidence.results_found else ("deep" if extraction.missing_terms else "full")
                         trace = run_pipeline(concept_dict, mode=mode)
                         verdict_str = trace.decision.verdict if trace.decision else "ERROR"
                         print('[DOM project memory] E-Anchor [%s] %s: %s -> %s  (RGA: subj=%s, ev=%s)' %
@@ -118,14 +134,17 @@ def main(argv=None):
                         # Integration checkpoint
                         try:
                             from scripts.checkpoint_hook import checkpoint_create
-                            checkpoint_create(svc, session, principal, trace.trace_id[:8],
+                            checkpoint_create(svc, session or 'unknown', principal or 'hook',
+                                              trace.trace_id[:8] or 'unknown',
                                               'heuristic_' + verdict_str.lower(), 0, directory)
                         except Exception as cp_err:
-                            print('eanchor: checkpoint fail-open (%s)' % type(cp_err).__name__, file=sys.stderr)
+                            print('eanchor_checkpoint: claim %s -> %s' % (cid, type(cp_err).__name__), file=sys.stderr)
                 except Exception as inner:
-                    print('eanchor: claim %s -> %s' % (cid, type(inner).__name__), file=sys.stderr)
+                    print('eanchor_claim: %s -> %s' % (cid[:12], type(inner).__name__), file=sys.stderr)
+        except ModuleNotFoundError:
+            pass  # E-Anchor modules not installed - skip
         except Exception as e:
-            print('eanchor_trigger: %s' % type(e).__name__, file=sys.stderr)
+            print('eanchor_error: %s' % type(e).__name__, file=sys.stderr)
         check_every = int(os.environ.get('DOM_CHECK_EVERY') or 10)
         status = svc.plan_status(check_every)  # drains the inbox first
         if status.get('status') == 'CHAIN_BROKEN':  # QA004 F-26: say it, every prompt, until fixed
