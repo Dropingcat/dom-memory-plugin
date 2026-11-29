@@ -373,6 +373,15 @@ def project_brief(svc, max_chars=MAX_CHARS):
             context_parts.append(gits)
         if tools_val:
             context_parts.append(tools_val)
+        if planned:
+            nxt = planned[0]
+            h_n, p_n = _header(c, nxt)
+            ctx_n = p_n.get('context') or nxt.get('title') or ''
+            lines.append('')
+            lines.append(SEP + 'ДАЛЕЕ: ПЕРВЫМ ДЕЛОМ ' + SEP)
+            lines.append('    → ' + nxt.get('path') + ' "' + _short(nxt.get('title'), 80) + '"')
+            if ctx_n:
+                lines.append('    Как: ' + _short(ctx_n, 180))
         if context_parts:
             lines.append('')
             lines.append(SEP + 'КОНТЕКСТ ' + SEP)

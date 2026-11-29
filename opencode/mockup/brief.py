@@ -223,10 +223,16 @@ def project_brief(svc, max_chars=MAX_CHARS):
         if curr_context:
             lines.append('  CURRENT MEANING: ' + _short(curr_context, 240))
         # Step block: WHY, NOW, VECTOR — restored with promptizer
-        step_meaning = promptizer.resolve(c, 'current_meaning', curr_props, current['plan_task_id'], curr_context, curr_header or '')
-        step_why = promptizer.resolve(c, 'why', curr_props, current['plan_task_id'], curr_context, curr_header or '')
-        step_now = promptizer.resolve(c, 'now', curr_props, current['plan_task_id'], curr_context, curr_header or '')
-        step_vector = promptizer.resolve(c, 'vector', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        # П9.1: wrap promptizer.resolve (известный баг KEYS NameError в отдельной ветке)
+        def _promptizer_safe(c, name, props, task_id, context, anchor):
+            try:
+                return promptizer.resolve(c, name, props, task_id, context, anchor)
+            except Exception:
+                return {'text': '', 'source': 'error', 'anchor': ''}
+        step_meaning = _promptizer_safe(c, 'current_meaning', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        step_why = _promptizer_safe(c, 'why', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        step_now = _promptizer_safe(c, 'now', curr_props, current['plan_task_id'], curr_context, curr_header or '')
+        step_vector = _promptizer_safe(c, 'vector', curr_props, current['plan_task_id'], curr_context, curr_header or '')
         if step_why['text']:
             lines.append('  WHY: ' + _short(step_why['text'], 200))
         if step_now['text']:
@@ -240,6 +246,17 @@ def project_brief(svc, max_chars=MAX_CHARS):
         step_instruction = ('  → После шага запиши dom_claim({plan_task: "%s", '
                            'type: "text", text: "Сейчас: <итог шага>", keywords: ["now"]})') % curr_path
         lines.append(step_instruction)
+
+        # П9.1: schema_version check — предупреждение для v1-веток (soft degrade)
+        sv = curr_props.get('schema_version', '1.0')
+        if not sv:
+            sv = '1.0'
+        try:
+            sv_float = float(sv)
+        except (ValueError, TypeError):
+            sv_float = 1.0
+        if sv_float < 2.0:
+            lines.append('  ⚠ Branch schema v%s — upgrade to v2 for CAP' % sv)
 
         # ── NEXT TASKS (siblings of current, up to 4) ──
         siblings = children.get(current.get('parent_id'), [])
@@ -381,6 +398,16 @@ def project_brief(svc, max_chars=MAX_CHARS):
             context_parts.append(gits)
         if tools_val:
             context_parts.append(tools_val)
+        # ── HANDOFF: next session kickstart ──
+        if planned:
+            nxt = planned[0]
+            h_n, p_n = _header(c, nxt)
+            ctx_n = p_n.get('context') or nxt.get('title') or ''
+            lines.append('')
+            lines.append(SEP + 'ДАЛЕЕ: ПЕРВЫМ ДЕЛОМ ' + SEP)
+            lines.append('    → ' + nxt.get('path') + ' "' + _short(nxt.get('title'), 80) + '"')
+            if ctx_n:
+                lines.append('    Как: ' + _short(ctx_n, 180))
         if context_parts:
             lines.append('')
             lines.append(SEP + 'КОНТЕКСТ ' + SEP)
