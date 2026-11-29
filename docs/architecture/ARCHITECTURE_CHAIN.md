@@ -90,7 +90,34 @@
 
 ---
 
-### 🔜 v0.4.0 — DORC Observer + Proof Map `[NEXT + 1]`
+### 🔜 v0.3.3 — RGA: Reflexive Graph Architecture `[NEXT]`
+
+```
+Статус:    ACTIVE (commit pending)
+План:      v0.3.3
+Зависит:   v0.3.2 ✅
+```
+
+**Что:**
+1. **RGA Schema** — `scripts/rga_schema.py`: Graph(V,E,M,C), Grain, Question, Answer, Hypothesis, Decision, NodeMetrics, GraphMetrics. E21 Value-Tier (T0-T4) с адаптивным профилем. 6 инвариантов.
+2. **Linkage Analyzer** — `scripts/linkage_analyzer.py`: многоступенчатая эвристика (CHECK-EIGHT → почему-посему → GOOD/BAD → 3-уровн. валидация). Выявляет разрывы basis/изоляция/зависимости.
+3. **RGA Analyst Skill** — `opencode/skills/rga-analyst/SKILL.md`: workflow извлечения → вопросов → ответов → графа → метрик → решения.
+4. **ЦНУ (Цикл Нативного Улучшения)** — `scripts/cnu_validator.py`: 5-уровневый фильтр L1-L5, `opencode/skills/cnu-cycle/SKILL.md`.
+5. **E21 Profile** — выбор профиля эвристик в зависимости от tier: глубина, gates, токены.
+
+**Артефакты:**
+- `scripts/rga_schema.py` — ядро RGA
+- `scripts/linkage_analyzer.py` — анализ связности
+- `scripts/cnu_validator.py` — ЦНУ валидатор
+- `opencode/skills/rga-analyst/SKILL.md`
+- `opencode/skills/cnu-cycle/SKILL.md`
+
+**Критерий готовности:**
+- [x] rga_schema.py импортируется, тесты проходят
+- [x] linkage_analyzer.py находит разрывы
+- [x] cnu_validator.py выдаёт ADOPT/DEFER/REJECT
+- [x] DOM claim RGA concept записан
+- [ ] E2E: assertion → граф → metrics → decision
 
 ```
 Статус:    PENDING
