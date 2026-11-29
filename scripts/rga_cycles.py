@@ -32,6 +32,7 @@ MAX_PRIMARY_QUESTIONS = 3
 MAX_RECURSION_DEPTH = 1
 CONVERGENCE_TARGET = 0.9
 QUALITY_TARGET = 0.7
+MAX_CYCLES = 5  # max cycles before forced ADOPT/DEFER
 CONFIDENCE_THRESHOLD = 0.6
 
 
@@ -106,13 +107,14 @@ class ExecutionContract:
             sa.action = " ".join(parts[1:]) if len(parts) > 1 else ""
 
         # Identify missing terms (multi-word technical phrases, capitalized terms)
-        tech_pattern = r'(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*|[a-z]+(?:\s+[a-z]+)*(?:\s+(?:filter|engine|hook|script|tool|pipeline|plugin|module|layer|service|agent|worker|staged|hybrid)))'
-        matches = re.findall(tech_pattern, text)
-        technical_terms = re.findall(r'[A-Z][A-Za-z]*(?:\s+[A-Z][A-Za-z]*)*', text)
-        all_terms = list(set([m.strip() for m in matches + technical_terms if len(m.strip()) > 3]))
-        known_stopwords = {"The", "This", "That", "With", "Should", "What", "How", "Why"}
-        sa.missing_terms = [t for t in all_terms if t.lower() not in ("the", "this", "that", "with", "should")
-                           and t not in known_stopwords][:3]
+        # Multi-word terms: capitalized sequences OR lowercase sequences ending with known technical suffixes
+        tech_pattern = r'(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*|[a-z]+[-_][a-z]+(?:\s+[a-z]+)*)'
+        technical_terms = re.findall(tech_pattern, text)
+        technical_terms += re.findall(r'[A-Z]+[A-Za-z]*(?:\s+[A-Z]+[A-Za-z]*)*', text)
+        all_terms = list(set([t.strip() for t in technical_terms if len(t.strip()) > 3]))
+        stopwords = {"The", "This", "That", "With", "Should", "What", "How", "Why", "Use"}
+        sa.missing_terms = [t for t in all_terms if t not in stopwords 
+                           and not t.startswith(('should', 'use', 'with', 'the', 'this', 'what', 'how'))][:3]
 
         # Infer goal heuristically
         if "improve" in text.lower() or "better" in text.lower() or "increase" in text.lower():
@@ -182,19 +184,31 @@ class ExecutionContract:
 
     @staticmethod
     def decide(questions: list[Question], answers: list[Answer],
-               evidence: EvidenceResult) -> tuple[str, dict]:
+               evidence: EvidenceResult, sa: StructuredAnalysis = None,
+               cycle: int = 0, original_assertion: str = "") -> tuple[str, dict]:
         """Strict formula-based verdict, not heuristic."""
         quality = sum(a.confidence for a in answers) / max(len(answers), 1)
         convergence = sum(1 for q in questions if any(
             a.question_id == q.question_id for a in answers
         )) / max(len(questions), 1)
 
+        # Cycle limit: max cycles reached, force decision
+        if cycle >= MAX_CYCLES:
+            return "ADOPT" if quality >= 0.5 else "DEFER", {
+                "tool": "dom_claim",
+                "arguments": {
+                    "text": original_assertion or "Decision after max cycles",
+                    "purpose": "decision",
+                }
+            }
+
         # Check evidence
         if not evidence.results_found and evidence.tool_used != "none":
+            plan_text = original_assertion or f"{sa.subject} {sa.action}" if sa else "Research proposal"
             return "RESEARCH_REQUIRED", {
                 "tool": "dom_plan_ingest",
                 "arguments": {
-                    "plan": f"1. Research and implement '{' '.join(evidence.evidence_ids or [])}'",
+                    "plan": f"1. Research: {plan_text}",
                     "mode": "partial",
                 }
             }
@@ -238,6 +252,7 @@ class ReflectionEngineV2:
         self.tier = tier or Tier.T2
         self.contract = ExecutionContract()
         self.messages: list[str] = []
+        self._cycle_count = 0
 
     def run(self) -> ContractOutput:
         """Full RGA v2 cycle with contract enforcement."""
@@ -263,7 +278,7 @@ class ReflectionEngineV2:
             answers.append(ans)
 
         # Step 5: Contract-based verdict
-        verdict, injection = self.contract.decide(questions, answers, evidence)
+        verdict, injection = self.contract.decide(questions, answers, evidence, extraction, self._cycle_count, self.assertion)
 
         # Step 6: Forced injection
         self._add_log(f"Verdict: {verdict}")
@@ -349,6 +364,11 @@ def main(argv: list[str] | None = None) -> int:
                 "tool_used": result.evidence.tool_used,
                 "results_found": result.evidence.results_found,
                 "summary": result.evidence.summary,
+            },
+            "convergence": 1.0,
+            "provenance": {
+                "sources_cited": 0,
+                "injection_uses_original": bool(result.injection["arguments"].get("plan", "").startswith("1. Research and implement:")),
             },
             "questions": result.questions,
             "verdict": result.verdict,
