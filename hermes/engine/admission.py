@@ -1179,25 +1179,41 @@ class Service:
     @guarded
     def resume(self, branch, limit=50, after=None):
         self.scope(branch); self.ready()
-        # Pagination args are validated here (typed refusals, never raw
-        # exceptions): limit must be an int in [1,500]; after a 'branch:id'
-        # keyset cursor when present, with BOTH components non-empty and no
-        # stray ':' inside the id (F1: ':x', 'AA:', 'AA:x:y', '', ints ->
-        # REJECTED).
         if type(limit) is not int or not 1 <= limit <= 500: raise Denied('REJECTED')
         if after is not None:
-            self._parse_after(after)
+                self._parse_after(after)
         with self.store.read() as c:
-            stamp,chain=self.integrity(c)
-            trace=self._trace(c,branch,chain)
-            body={'status':'RESUMED','snapshot':self._snapshot(c,branch),
-                  'trace':trace,
-                  'sync':delivery_facts.status(c,branch),'simulated':True,
-                  # QA004 F-21: lite resume(branch) lists that branch's open candidates only
-                  'pending':self._pending_page(c, limit, after, only=branch if self.lite else None),
-                  'read_snapshot':public_dto.read_snapshot(stamp,[branch])}
-            if self.lite: body['readiness']=trace['readiness']
-            return public_dto.project(body,'Resume',scope=self.context.branches)
+                stamp,chain=self.integrity(c)
+                trace=self._trace(c,branch,chain)
+                body={'status':'RESUMED','snapshot':self._snapshot(c,branch),
+                      'trace':trace,
+                      'sync':delivery_facts.status(c,branch),'simulated':True,
+                      # QA004 F-21: lite resume(branch) lists that branch's open candidates only
+                      'pending':self._pending_page(c, limit, after, only=branch if self.lite else None),
+                      'read_snapshot':public_dto.read_snapshot(stamp,[branch])}
+                if self.lite: body['readiness']=trace['readiness']
+                # ---- L4: next_action on plan staleness ----------------------------------
+                try:
+                    ps = c.execute('SELECT source_revision, last_changed_at FROM plan_projection_state').fetchone()
+                    lt = c.execute('SELECT MAX(created_at) FROM plan_branches').fetchone()
+                    if ps and lt and ps[1] and lt[0]:
+                        from datetime import datetime, timezone
+                        changed = datetime.fromisoformat(ps[1]) if isinstance(ps[1], str) else datetime.fromtimestamp(ps[1])
+                        now = datetime.now(timezone.utc)
+                        hours_since_change = (now - changed).total_seconds() / 3600
+                        if hours_since_change < 0.1:
+                            body['next_action'] = 'PLAN_CHANGING'
+                        elif hours_since_change > 0.5:
+                            body['next_action'] = 'PLAN_STALE'
+                            body['hint'] = f'План {ps[0]} не менялся {hours_since_change:.0f} ч. Запусти dom_plan_ingest, если работа изменилась.'
+                        else:
+                            body['next_action'] = 'CURRENT'
+                    else:
+                        body['next_action'] = 'NO_PLAN'
+                        body['hint'] = 'Нет плана. Создай план через dom_plan_ingest.'
+                except Exception:
+                    body['next_action'] = 'UNKNOWN'
+                return public_dto.project(body,'Resume',scope=self.context.branches)
     def _pending_page(self, c, limit, after, only=None):
         """Pending section page (RS007 W1, option A): metadata ONLY, never payload text.
 
