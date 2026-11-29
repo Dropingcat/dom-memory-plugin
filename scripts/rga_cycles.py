@@ -377,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
             },
             "feedbacks": [
                 {"iteration": f.iteration, "latency_ms": f.elapsed_ms,
+                 "convergence_after": f.convergence_after,
                  "stalling": f.stalling, "warnings": f.warnings}
                 for f in result.feedbacks
             ],
