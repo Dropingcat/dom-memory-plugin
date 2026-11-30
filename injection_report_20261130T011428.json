@@ -1,0 +1,51 @@
+{
+  "total_injections": 15,
+  "total_chars": 51780,
+  "avg_per_injection": 3452,
+  "hook_breakdown": {
+    "prompt": 3,
+    "context": 12
+  },
+  "sections": {
+    "dom_brief": {
+      "appearances": 15,
+      "total_chars": 2985,
+      "avg_chars": 199,
+      "min_chars": 199,
+      "max_chars": 199,
+      "pct_of_total": 5.8
+    }
+  },
+  "noise_indicators": [
+    {
+      "section": "dom_brief",
+      "reason": "Identical size 199c across 15 appearances — no variation",
+      "severity": "noise"
+    }
+  ],
+  "signal_indicators": [],
+  "compression_targets": {},
+  "sample_previews": [
+    {
+      "hook": "prompt",
+      "chars": 3452,
+      "sections": {
+        "dom_brief": 199
+      }
+    },
+    {
+      "hook": "context",
+      "chars": 3452,
+      "sections": {
+        "dom_brief": 199
+      }
+    },
+    {
+      "hook": "context",
+      "chars": 3452,
+      "sections": {
+        "dom_brief": 199
+      }
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+"""Tests for the AQ500 mini-learner wired into feedback_record/gate_router.
+
+Run: cd <project_root> && python -m pytest hermes/tests/test_learn.py -v
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+_PROJECT = Path(__file__).resolve().parents[2]
+if str(_PROJECT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT))
+
+WEIGHTS = _PROJECT / "hermes" / "config" / "group_weights.json"
+
+
+def _clear():
+    try:
+        (_PROJECT / "hermes" / "config" / "feedback.jsonl").write_text("", encoding="utf-8")
+    except OSError:
+        pass
+    try:
+        WEIGHTS.unlink()
+    except OSError:
+        pass
+
+
+def test_learn_hit_moves_weight_above_prior(tmp_path, monkeypatch):
+    from hermes.hooks import feedback_record as fb
+
+    fb_file = tmp_path / "feedback.jsonl"
+    w_file = tmp_path / "group_weights.json"
+    monkeypatch.setattr(fb, "_FEEDBACK_LOG", fb_file)
+    monkeypatch.setenv("HERMES_GROUP_WEIGHTS", str(w_file))
+
+    fb.record("sqlite-migration", "inject", session_id="s-hit")
+    fb.record("sqlite-migration", "load", session_id="s-hit")
+
+    assert w_file.is_file(), "weights file should be created on first outcome"
+    payload = json.loads(w_file.read_text(encoding="utf-8"))
+    database = (payload.get("weights") or {}).get("databases") or (payload.get("weights") or {}).get("database")
+    assert database is not None, "databases group weight should exist"
+    assert float(database["weight"]) > 0.5, "hit should move the weight above the prior"
+
+
+def test_learn_cross_process_scan_from_log(tmp_path, monkeypatch):
+    """A load in a fresh process (empty memory set) still scores a hit by
+    reading the inject line from the feedback log tail.
+    """
+    from hermes.hooks import feedback_record as fb
+
+    fb_file = tmp_path / "feedback.jsonl"
+    w_file = tmp_path / "group_weights.json"
+    monkeypatch.setattr(fb, "_FEEDBACK_LOG", fb_file)
+    monkeypatch.setenv("HERMES_GROUP_WEIGHTS", str(w_file))
+    fb_file.write_text(
+        json.dumps({"ts": "2026-11-30T10:00:00", "skill": "sqlite-migration", "action": "inject",
+                    "session_id": "s-cold", "duration_ms": 0.0, "message": "queue built: 1 item(s)",
+                    "principal": "gate_router"}, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    fb.record("sqlite-migration", "load", session_id="s-cold")
+
+    payload = json.loads(w_file.read_text(encoding="utf-8"))
+    database = (payload.get("weights") or {}).get("databases")
+    assert database is not None and float(database["weight"]) > 0.5
+
+
+def test_learn_miss_moves_weight_down(tmp_path, monkeypatch):
+    from hermes.hooks import feedback_record as fb
+
+    fb_file = tmp_path / "feedback.jsonl"
+    w_file = tmp_path / "group_weights.json"
+    monkeypatch.setattr(fb, "_FEEDBACK_LOG", fb_file)
+    monkeypatch.setenv("HERMES_GROUP_WEIGHTS", str(w_file))
+
+    fb.record("ghost-skill", "inject", session_id="s-miss")
+    fb.record("other-unassigned-skill", "load", session_id="s-miss")
+
+    payload = json.loads(w_file.read_text(encoding="utf-8"))
+    general = (payload.get("weights") or {}).get("general")
+    assert general is not None and float(general["weight"]) < 0.5
+
+
+def test_metrics_prefer_learned_hit_rate(tmp_path):
+    from hermes.hooks.metrics import get_computational
+
+    (tmp_path / "feedback.jsonl").write_text(
+        "\n".join(
+            json.dumps(e, ensure_ascii=False)
+            for e in [
+                {"ts": "2026-11-30T10:00:00", "skill": "sqlite-migration", "action": "inject"},
+                {"ts": "2026-11-30T10:01:00", "skill": "sqlite-migration", "action": "hit"},
+                {"ts": "2026-11-30T10:02:00", "skill": "pubchem-database", "action": "miss"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    result = get_computational(tmp_path)
+    assert result["queue_hit_rate"] == 1 / 2
+
+
+def test_feedback_query_hides_learner_lines(tmp_path, monkeypatch):
+    from hermes.hooks import feedback_record as fb
+
+    fb_file = tmp_path / "feedback.jsonl"
+    monkeypatch.setattr(fb, "_FEEDBACK_LOG", fb_file)
+    fb_file.write_text(
+        "\n".join(
+            json.dumps(e, ensure_ascii=False)
+            for e in [
+                {"ts": "2026-11-30T10:00:00", "skill": "dom-memory", "action": "inject"},
+                {"ts": "2026-11-30T10:01:00", "skill": "tau_gate", "action": "skip"},
+                {"ts": "2026-11-30T10:02:00", "skill": "sqlite-migration", "action": "hit"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    rows = fb.query()
+    assert all(row["action"] not in ("hit", "miss") for row in rows), "query hides learner lines by default"
+    visible = [r for r in fb.query(limit=10) if r["action"] not in ("hit", "miss")]
+    assert len(visible) == 2
+    computed = fb.stats()
+    assert computed["total"] == 2
+
+
+def test_learner_never_raises_from_record(monkeypatch):
+    from hermes.hooks import feedback_record as fb
+
+    entry = fb.record("dom-memory", "inject", session_id="s-safe", message="ok")
+    assert isinstance(entry, dict) and entry["action"] == "inject"
+    # a broken GroupSelector must not escape record()
+    def boom(*args, **kwargs):
+        raise RuntimeError("must not escape")
+
+    monkeypatch.setattr(fb, "_learn_from_event", boom, raising=False)
+    second = fb.record("sqlite-migration", "load", session_id="s-safe")
+    assert isinstance(second, dict)

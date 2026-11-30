@@ -1,0 +1,7 @@
+{
+  "default_skills": [
+    "dom-memory",
+    "sqlite-migration"
+  ],
+  "assignments": {}
+}

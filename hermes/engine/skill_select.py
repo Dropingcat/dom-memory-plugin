@@ -1,4 +1,4 @@
-"""Deterministic skill selection pipeline: one micro-step -> one queue block.
+﻿"""Deterministic skill selection pipeline: one micro-step -> one queue block.
 
 The pipeline is a thin, pure composition of the already-tested stages:
 
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import replace as _replace
 from pathlib import Path
 from typing import Optional
@@ -45,6 +46,9 @@ MAX_PREFETCH = 3                 # the window is current + up to three follow-up
 FALLBACK_SKILL = 'skill_search'
 NO_SIGNAL_GAP = 'no-signal'
 STATUS = 'SKILLS_SELECTED'
+# Learned group weights persist next to the skill index so level-1 routing adapts
+# across processes (master-plan AQ500: weights move from outcomes, decay 0.98).
+GROUP_WEIGHTS_PATH = Path(os.environ.get('HERMES_GROUP_WEIGHTS') or str(Path(__file__).resolve().parents[1] / 'config' / 'group_weights.json'))
 
 # BUG-4 (STEP-BOUNDS): a micro-step is a label, not a plan body.  Without these
 # bounds one oversized title produced a ~55 KB answer, so the pipeline clips the
@@ -120,12 +124,21 @@ def load_cards(path=None) -> list[dict]:
     except (OSError, ValueError, TypeError):
         return []
     if isinstance(payload, dict):
-        rows = payload.get('cards')
+        rows = payload.get('cards') if isinstance(payload, dict) else payload
     elif isinstance(payload, list):
         rows = payload
     else:
         rows = None
-    return [dict(row) for row in (rows or ()) if isinstance(row, dict)]
+    cards: list[dict] = []
+    for row in rows or ():
+        if not isinstance(row, dict):
+            continue
+        card = dict(row)
+        # Cards are curated: a declared ``provides`` is a verified declaration.
+        if not card.get('verified_provides') and card.get('provides'):
+            card['verified_provides'] = card['provides']
+        cards.append(card)
+    return cards
 
 
 def index_digest_for(skills) -> str:
@@ -211,7 +224,7 @@ def _verdicts_for(step_obj, skills, cards, corpus) -> tuple[dict, list]:
     """Consensus verdicts for the skills that belong to the step's selected groups."""
     consensus = _consensus.ConsensusFilter(
         bm25_search_fn=lambda query, top_k: _text.search(corpus, query, top_k))
-    selector = _group.GroupSelector(_markers.CATEGORIES)
+    selector = _group.GroupSelector(_markers.CATEGORIES, weights_path=GROUP_WEIGHTS_PATH)
     # Exploration is disabled: a queue must be a pure function of the step, not of
     # how many times this process has routed before.
     groups = selector.select_groups(step_obj.category_hint, step_obj.cap,
@@ -226,12 +239,15 @@ def _analysis_for(skill, step_obj, verdict):
 
 
 def select_step(step, queue=None, plan_version: int = 0, index_digest: str = '',
-                skills=None, cards=None, corpus=None) -> dict:
+                skills=None, cards=None, corpus=None, next_steps=None) -> dict:
     """Run the whole pipeline for one step.
 
     ``step``        MicroStep or dict (title, context, cap[], markers, category_hint,
                     claims[], step_id, plan_version).
     ``queue``       next 0..3 steps (same shape) used only for prefetch.
+    ``next_steps``  following plan rows (same shape): they are rendered as
+                    ``next:``/``then:``/``future:`` titles even when their own
+                    consensus yields no queue (predictive routing, master-plan A3).
     ``plan_version``/``index_digest``  tau-gate invalidation keys.
     ``skills``/``cards``/``corpus``    explicit inputs (tests, callers with a cache);
                     omitted skills are collected once per process and cached.
@@ -270,9 +286,12 @@ def select_step(step, queue=None, plan_version: int = 0, index_digest: str = '',
     # A requirement is covered only by a curated ``verified_provides`` value.  Mentions
     # are evidence that a skill talks about a topic, never that it supplies the capability.
     covered = set()
+    card_by_id = {str(card.get('id') or card.get('skill_id') or ''): card for card in card_list if isinstance(card, dict)}
     for sid in queue_ids:
         record = by_id.get(sid)
-        covered.update(str(cap).strip().lower() for cap in _tuple(_field(record, 'verified_provides', ())))
+        card = card_by_id.get(sid)
+        provides = list(_tuple(_field(record, 'verified_provides', ()))) or list(_tuple(card.get('verified_provides') or card.get('provides') or ()) if isinstance(card, dict) else ())
+        covered.update(str(cap).strip().lower() for cap in provides)
     missing_caps = [str(cap) for cap in step_obj.cap if str(cap).strip().lower() not in covered]
 
     # Prefetch: the top queue entry of each following step (ids only in the result).
@@ -287,8 +306,18 @@ def select_step(step, queue=None, plan_version: int = 0, index_digest: str = '',
             analysis = _analysis_for(record, next_step, verdict) if record is not None else None
             prefetch_entries.append((next_step, analysis))
             prefetch_ids.append(verdict.skill_id)
-        else:
-            prefetch_entries.append((next_step, None))
+
+    # Predictive routing: the brief's following rows are always visible in the block
+    # (next/then/future titles), so the model can route work before the next turn.
+    predicted: list[tuple[object, Optional[object]]] = []
+    seen_ids = {step_obj.step_id}
+    for raw in list(next_steps or [])[:MAX_PREFETCH]:
+        next_step = micro_step(raw, plan_version)
+        if getattr(next_step, 'step_id', '') in seen_ids:
+            continue
+        seen_ids.add(getattr(next_step, 'step_id', ''))
+        predicted.append((next_step, None))
+    render_next = prefetch_entries + predicted
 
     if queue_verdicts:
         analyses = _deep.analyze_batch(skill_list, step_obj, queue_verdicts, step_obj.cap)
@@ -309,7 +338,7 @@ def select_step(step, queue=None, plan_version: int = 0, index_digest: str = '',
 
     fingerprint = _steps.BlockFingerprint.from_step(
         step_obj, digest, plan_version=step_obj.plan_version).digest()
-    block = _render.render_block(step_obj, current_analysis, prefetch_entries, [], [],
+    block = _render.render_block(step_obj, current_analysis, render_next, [], [],
                                  block_gaps, fingerprint, step_cap=list(step_obj.cap))
 
     return {

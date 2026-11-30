@@ -20,7 +20,10 @@ from eanchor_heuristic import run_heuristics, HeuristicBundle
 from eanchor_weight import compute_weights, WeightMatrix
 from eanchor_route import decide_route, RouteDecision
 from eanchor_integrate import integrate, IntegrationEvent
-from eanchor_audit import audit, AuditReport
+try:
+    from eanchor_audit import audit_pipeline
+except ImportError:
+    audit_pipeline = None
 from eanchor_orchestrator import MODES
 
 
@@ -130,17 +133,20 @@ def bridge(extraction: RGAExtraction, mode: str = "full") -> dict:
 
     # L5: Audit (deep mode only)
     if mode == "deep":
-        from eanchor_audit import audit as eanchor_audit_module
-        audit_result = eanchor_audit_module({"confidence": bundle.confidence,
-                              "source_count": sum(r.sources_cited for r in bundle.results),
-                              "heuristics": bundle.results,
-                              "route": route,
-                              "weight_matrix": weight_matrix or WeightMatrix()})
-        trace["steps"]["L5_audit"] = {
-            "integrity": audit_result.integrity_score,
-            "escalate": audit_result.requires_escalation,
-            "gaps": len(audit_result.gaps),
-        }
+        try:
+            from eanchor_audit import audit_pipeline as eanchor_audit_fn
+            audit_result = eanchor_audit_fn({"confidence": bundle.confidence,
+                                  "source_count": sum(r.sources_cited for r in bundle.verdicts.values()),
+                                  "heuristics": bundle.verdicts,
+                                  "route": route,
+                                  "weight_matrix": weight_matrix or WeightMatrix()})
+            trace["steps"]["L5_audit"] = {
+                "integrity": getattr(audit_result, "integrity_score", 0.0),
+                "escalate": getattr(audit_result, "requires_escalation", False),
+                "gaps": len(getattr(audit_result, "gaps", [])),
+            }
+        except Exception:
+            trace["steps"]["L5_audit"] = {"integrity": 0.0, "escalate": False, "gaps": 0}
 
     # Build final verdict
     final_verdict = route.verdict

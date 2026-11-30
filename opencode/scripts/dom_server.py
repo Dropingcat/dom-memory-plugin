@@ -20,6 +20,11 @@ def main():
         print('dom-memory: the "mcp" package is missing for %s. Install it: "%s" -m pip install mcp anyio PyYAML'
               % (sys.executable, sys.executable), file=sys.stderr)
         return 3
+    # T-PROJ v2: THIS plugin copy IS the canonical project for the hub.
+    # Always bind respawned servers to the plugin ledger, overriding harness cwd/env.
+    os.environ['OPENCODE_PROJECT_DIR'] = str(PLUGIN_ROOT)
+    os.environ['DOM_DIRECTORY'] = str(PLUGIN_ROOT / '.dom-memory' / 'main')
+    os.environ['DOM_RUNTIME_ROOT'] = str(PLUGIN_ROOT / '.dom-memory')
     from mockup.paths import resolve_paths
     from mockup import server
     paths = resolve_paths()

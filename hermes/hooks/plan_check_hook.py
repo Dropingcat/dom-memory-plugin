@@ -105,7 +105,7 @@ def main(argv=None):
         if status.get('has_plan'):
             try:
                 # P6.1: Pre-flight Schema Sync Gate — проверка схемы перед brief
-                from scripts.schema_sync_gate import run_gate
+                from hermes.scripts.schema_sync_gate import run_gate
                 gate_result = run_gate(directory, principal=principal or 'plan_check_hook')
                 if gate_result.get('migrated', 0) > 0:
                     print('[DOM project memory] schema_sync_gate: migrated %d item(s) to v2'
@@ -115,7 +115,7 @@ def main(argv=None):
             # П9.1: check schema_version for all plan items and log mismatches
             try:
                 from hermes.engine import planning
-                from scripts.schema_sync_gate import SCHEMA_VERSION_KEY, REQUIRED_SCHEMA_VERSION
+                from hermes.scripts.schema_sync_gate import SCHEMA_VERSION_KEY, REQUIRED_SCHEMA_VERSION
                 with svc.store.read() as c:
                     items = [dict(row) for row in c.execute(
                         "SELECT v.*, b.branch FROM current_plan_tasks v "

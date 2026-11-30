@@ -1,0 +1,14 @@
+{
+  "tau_gate": {
+    "enabled": true,
+    "dedup_window_s": 3600
+  },
+  "l7_gate": {
+    "enabled": true,
+    "read_before_write": true
+  },
+  "permission_gate": {
+    "enabled": true,
+    "dynamic_allow": true
+  }
+}

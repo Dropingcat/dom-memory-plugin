@@ -309,7 +309,7 @@ def project_brief(svc, max_chars=MAX_CHARS):
 
         # ── CARD COVERAGE: show advisory cards for current step ──
         try:
-            from mockup.skill_select import select_step
+            from .skill_select import select_step
             step_obj = {"step_id": curr_path, "title": curr_title, "cap": caps or []}
             card_result = select_step(step_obj)
             advisory = card_result.get("advisory", [])

@@ -68,6 +68,19 @@ CLAUSE_MARKERS = {
     'gits': ('Гиты:', 'Gits:'),
 }
 
+# Map each promptizer spec name to its DOM header property key.
+# Inserted here per П1.1 contract — every notes variable resolves
+# through KEYS[name] as the first (fastest) path.
+KEYS = {
+    'current_meaning': 'context',
+    'why': 'why',
+    'now': 'now',
+    'vector': 'vector',
+    'boundaries': 'boundaries',
+    'tools': 'tools',
+    'gits': 'gits',
+}
+
 
 def sentences(text):
     """Split on ., !, ? and line breaks; keep the terminator."""
@@ -130,6 +143,22 @@ def clause(context, markers):
         if first:
             return first
     return ''
+
+
+def linked_claim(c, task_id, roles, limit):
+    """Latest single linked work claim as (text, claim_id) or ('', '')."""
+    if not roles:
+        return '', ''
+    placeholders = ','.join('?' * len(roles))
+    row = c.execute(
+        'SELECT cl.id FROM task_claims tc JOIN claims cl ON cl.id=tc.claim_id '
+        'WHERE tc.plan_task_id=? AND tc.role IN (%s) ORDER BY cl.rowid DESC LIMIT 1' % placeholders,
+        (task_id,) + tuple(roles),
+    ).fetchone()
+    if not row:
+        return '', ''
+    text = distill(planning._claim_text(c, row['id']) or '', limit)
+    return (text, row['id']) if text else ('', '')
 
 
 def linked_claims_multi(c, task_id, roles, limit, max_count=3):

@@ -1,0 +1,393 @@
+{
+  "schema": "leaf-eval/2",
+  "weights": null,
+  "leaves": [
+    {
+      "file": "E:\\opencode_harness_portable\\projects\\omh-baseline-dom-mcp\\qa-log\\sandbox\\h_plugin_reinstall\\hooks\\plan_check_hook.py",
+      "qualname": "main",
+      "lineno": 20,
+      "n_nodes": 266,
+      "cc": 10,
+      "sig_score": 0.6,
+      "wiring_score": 1.0,
+      "block_score": 0.0,
+      "score": 0.43,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'argv' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 20
+        },
+        {
+          "code": "A3",
+          "msg": "РЅРµС‚ Р°РЅРЅРѕС‚Р°С†РёРё return",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 20
+        },
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 20
+        },
+        {
+          "code": "C1",
+          "msg": "С†РёРєР»РѕРјР°С‚РёС‡РµСЃРєР°СЏ СЃР»РѕР¶РЅРѕСЃС‚СЊ = 10 (>7)",
+          "penalty": 0.30000000000000004,
+          "blocker": 0,
+          "lineno": 20
+        },
+        {
+          "code": "C6",
+          "msg": "СЂР°Р·РјРµСЂ С‚РµР»Р° = 266 AST-СѓР·Р»РѕРІ (>80)",
+          "penalty": 1.0,
+          "blocker": 0,
+          "lineno": 20
+        }
+      ],
+      "waived": [
+        {
+          "code": "B3",
+          "msg": "РїСЂСЏРјРѕРµ С‡С‚РµРЅРёРµ os.environ",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 31,
+          "waiver_reason": "[config] duty cycle С‡РёС‚Р°РµС‚ РёРґРµРЅС‚РёС‡РЅРѕСЃС‚СЊ РёР· РѕРєСЂСѓР¶РµРЅРёСЏ С…РѕСЃС‚Р° (L4)"
+        }
+      ],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "E:\\opencode_harness_portable\\projects\\omh-baseline-dom-mcp\\qa-log\\sandbox\\h_plugin_reinstall\\hooks\\plan_hook.py",
+      "qualname": "plan_from_hook",
+      "lineno": 27,
+      "n_nodes": 150,
+      "cc": 11,
+      "sig_score": 1.0,
+      "wiring_score": 1.0,
+      "block_score": 0.2,
+      "score": 0.64,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "C1",
+          "msg": "С†РёРєР»РѕРјР°С‚РёС‡РµСЃРєР°СЏ СЃР»РѕР¶РЅРѕСЃС‚СЊ = 11 (>7)",
+          "penalty": 0.4,
+          "blocker": 0,
+          "lineno": 27
+        },
+        {
+          "code": "C6",
+          "msg": "СЂР°Р·РјРµСЂ С‚РµР»Р° = 150 AST-СѓР·Р»РѕРІ (>80)",
+          "penalty": 0.4,
+          "blocker": 0,
+          "lineno": 27
+        }
+      ],
+      "waived": [
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'raw' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 27,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        },
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'todos' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 27,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        },
+        {
+          "code": "A3",
+          "msg": "РЅРµС‚ Р°РЅРЅРѕС‚Р°С†РёРё return",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 27,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        }
+      ],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "E:\\opencode_harness_portable\\projects\\omh-baseline-dom-mcp\\qa-log\\sandbox\\h_plugin_reinstall\\hooks\\plan_hook.py",
+      "qualname": "queue",
+      "lineno": 43,
+      "n_nodes": 104,
+      "cc": 1,
+      "sig_score": 0.9,
+      "wiring_score": 1.0,
+      "block_score": 0.8,
+      "score": 0.88,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 43
+        },
+        {
+          "code": "C6",
+          "msg": "СЂР°Р·РјРµСЂ С‚РµР»Р° = 104 AST-СѓР·Р»РѕРІ (>80)",
+          "penalty": 0.2,
+          "blocker": 0,
+          "lineno": 43
+        }
+      ],
+      "waived": [
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'directory' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 43,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        },
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'plan' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 43,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        },
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'source' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 43,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        },
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'kind' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 43,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        },
+        {
+          "code": "A3",
+          "msg": "РЅРµС‚ Р°РЅРЅРѕС‚Р°С†РёРё return",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 43,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        }
+      ],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "E:\\opencode_harness_portable\\projects\\omh-baseline-dom-mcp\\qa-log\\sandbox\\h_plugin_reinstall\\hooks\\plan_hook.py",
+      "qualname": "main",
+      "lineno": 53,
+      "n_nodes": 261,
+      "cc": 6,
+      "sig_score": 0.9,
+      "wiring_score": 1.0,
+      "block_score": 0.0,
+      "score": 0.52,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 53
+        },
+        {
+          "code": "C6",
+          "msg": "СЂР°Р·РјРµСЂ С‚РµР»Р° = 261 AST-СѓР·Р»РѕРІ (>80)",
+          "penalty": 1.0,
+          "blocker": 0,
+          "lineno": 53
+        }
+      ],
+      "waived": [
+        {
+          "code": "A1",
+          "msg": "Р°СЂРіСѓРјРµРЅС‚ 'argv' Р±РµР· type hint",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 53,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        },
+        {
+          "code": "A3",
+          "msg": "РЅРµС‚ Р°РЅРЅРѕС‚Р°С†РёРё return",
+          "penalty": 0.15,
+          "blocker": 0,
+          "lineno": 53,
+          "waiver_reason": "[config] hook CLI boundary: argv/host payload РЅРµ С‚РёРїРёР·РёСЂРѕРІР°РЅС‹ С…РѕСЃС‚РѕРј; TD-DEV-hook-typing"
+        }
+      ],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "src\\researcher_core\\harness.py",
+      "qualname": "AuditEvent.__post_init__",
+      "lineno": 23,
+      "n_nodes": 40,
+      "cc": 3,
+      "sig_score": 0.9,
+      "wiring_score": 1.0,
+      "block_score": 1.0,
+      "score": 0.97,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 23
+        }
+      ],
+      "waived": [],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "src\\researcher_core\\harness.py",
+      "qualname": "TraceAuditor.__init__",
+      "lineno": 41,
+      "n_nodes": 10,
+      "cc": 1,
+      "sig_score": 0.9,
+      "wiring_score": 1.0,
+      "block_score": 1.0,
+      "score": 0.97,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 41
+        }
+      ],
+      "waived": [],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "src\\researcher_core\\harness.py",
+      "qualname": "TraceAuditor.events",
+      "lineno": 45,
+      "n_nodes": 5,
+      "cc": 1,
+      "sig_score": 0.9,
+      "wiring_score": 1.0,
+      "block_score": 1.0,
+      "score": 0.97,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 45
+        }
+      ],
+      "waived": [],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "src\\researcher_core\\harness.py",
+      "qualname": "TraceAuditor.record",
+      "lineno": 48,
+      "n_nodes": 32,
+      "cc": 2,
+      "sig_score": 0.7,
+      "wiring_score": 1.0,
+      "block_score": 1.0,
+      "score": 0.91,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A2",
+          "msg": "typing.Any РІ Р°РЅРЅРѕС‚Р°С†РёРё",
+          "penalty": 0.2,
+          "blocker": 0,
+          "lineno": 48
+        },
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 48
+        }
+      ],
+      "waived": [],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "src\\researcher_core\\harness.py",
+      "qualname": "TraceAuditor.require_input_output_pairs",
+      "lineno": 52,
+      "n_nodes": 81,
+      "cc": 6,
+      "sig_score": 0.9,
+      "wiring_score": 1.0,
+      "block_score": 0.9,
+      "score": 0.925,
+      "blocker": 0,
+      "findings": [
+        {
+          "code": "A4",
+          "msg": "РЅРµС‚ docstring",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 52
+        },
+        {
+          "code": "C6",
+          "msg": "СЂР°Р·РјРµСЂ С‚РµР»Р° = 81 AST-СѓР·Р»РѕРІ (>80)",
+          "penalty": 0.1,
+          "blocker": 0,
+          "lineno": 52
+        }
+      ],
+      "waived": [],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    },
+    {
+      "file": "src\\researcher_core\\harness.py",
+      "qualname": "compare_trace_event_types",
+      "lineno": 71,
+      "n_nodes": 25,
+      "cc": 2,
+      "sig_score": 1.0,
+      "wiring_score": 1.0,
+      "block_score": 1.0,
+      "score": 1.0,
+      "blocker": 0,
+      "findings": [],
+      "waived": [],
+      "waiver_errors": [],
+      "schema": "leaf-eval/2"
+    }
+  ]
+}

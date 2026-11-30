@@ -297,6 +297,17 @@ export async function register(ctx) {
   const pending = new Map()
   const planDigests = new Map() // sessionID -> sha256 of the last plan file this session consumed
   const briefs = new Map() // sessionID -> last DOM brief from the prompt hook, reused on tool continuations
+  const briefDigests = new Map() // sessionID -> sha256 of last injected brief for anti-noise gate (П8.3)
+  const BRIEF_CAP = 2000 // П8.2: max chars for DOM brief
+  const NOISE_THRESHOLD = 2 // П8.3: skip after N identical briefs
+
+  function compressBrief(text) {
+    if (!text || text.length <= BRIEF_CAP) return text
+    const head = text.slice(0, 500)
+    const tail = text.slice(-500)
+    const saved = text.length - BRIEF_CAP
+    return `${head}\n\n[... compressed: saved ${saved} chars (${Math.round(saved / text.length * 100)}%) ]\n\n${tail}`
+  }
 
   const queue = (sessionID, text) => {
     if (!text) return
@@ -690,6 +701,25 @@ export async function register(ctx) {
       let error = null
       try {
         note = planCheck(event?.prompt?.text ?? "", sessionID)
+        if (note) {
+          // П8.2: brief compression — cap at 2000 chars
+          note = compressBrief(note)
+          // П8.3: anti-noise gate — skip if same brief injected >NOISE_THRESHOLD times
+          const digest = sha256(note)
+          const key = sessionID || ""
+          const last = briefDigests.get(key)
+          console.warn(`[τ-gate] anti-noise: session=${key.slice(0,16)} digest=${digest.slice(0,12)} last=${JSON.stringify(last)} note_len=${note.length}`)
+          if (last && last.digest === digest && last.count >= NOISE_THRESHOLD) {
+            note = ""
+            console.warn(`[τ-gate] anti-noise: FIRED — brief unchanged (${last.count + 1}x skipped)`)
+          } else {
+            const entry = last && last.digest === digest
+              ? { digest, count: last.count + 1 }
+              : { digest, count: 1 }
+            briefDigests.set(key, entry)
+            console.warn(`[τ-gate] anti-noise: SET — count=${entry.count}`)
+          }
+        }
         if (note) briefs.set(sessionID || "", note)
         else briefs.delete(sessionID || "")
         queue(sessionID, note)
@@ -719,19 +749,10 @@ export async function register(ctx) {
       const notes = []
       const sessionID = sessionOf(event)
       
-      // M5: prompt surgery — remove the Code Mode tools block (~8K chars)
-      // The catalog says "catalog is partial… use search", so removing it is legal.
-      // Fallback: if the block doesn't exist, nothing is removed.
-      if (Array.isArray(event.system)) {
-        const before = event.system.length
-        event.system = event.system.filter(b => {
-          const text = typeof b?.text === 'string' ? b.text : ''
-          return !text.startsWith('## Code Mode tools') && !text.startsWith('The following tools are available')
-        })
-        if (event.system.length < before) {
-          console.warn(`[dom-memory] prompt surgery: removed ${before - event.system.length} block(s) (catalog → search fallback)`)
-        }
-      }
+      /* M5: prompt surgery removed per adversarial audit finding F-001 (r62).
+         The Code Mode tools block is system content with higher priority than
+         any DOM injection. If token budget is exceeded, compress DOM brief
+         instead of removing system blocks. */
       
       const systemBefore = Array.isArray(event.system) ? event.system.length : 0
       const queued = pending.get(sessionID)

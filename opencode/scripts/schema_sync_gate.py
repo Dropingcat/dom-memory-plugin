@@ -191,8 +191,28 @@ def run_gate(directory: Path, principal: str = "system_schema_gate",
         result["errors"].append(f"read plan tasks: {type(e).__name__}")
         return result
 
-    # Определяем header claim для каждого план-айтема
+    # P9.1 guard: если все items уже schema_version >= 2.0, gate не запускается
+    # (двойная трансформация запрещена — аудит R7)
     from mockup import planning
+    all_v2 = True
+    for row in rows:
+        plan_task_id = row["plan_task_id"]
+        with svc.store.read() as c:
+            header_id = planning._header_claim(c, plan_task_id)
+            if header_id:
+                props = planning._properties(c, header_id) or {}
+                sv = props.get(SCHEMA_VERSION_KEY, "1.0")
+                if sv < REQUIRED_SCHEMA_VERSION:
+                    all_v2 = False
+                    break
+    if all_v2 and rows:
+        result["status"] = "OK"
+        result["total_items"] = len(rows)
+        result["ok"] = len(rows)
+        result["note"] = "all items already schema_version >= %s, gate skipped" % REQUIRED_SCHEMA_VERSION
+        return result
+
+    # Определяем header claim для каждого план-айтема
     for row in rows:
         task_path = row.get("path")
         plan_task_id = row["plan_task_id"]

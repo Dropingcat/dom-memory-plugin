@@ -1,0 +1,544 @@
+{
+  "schema": "dom.prompt-snapshot/2",
+  "ts": "2026-11-24T20:19:25.890Z",
+  "session_id": "ses_df0c96e9affeGqP6o9FmGJd9c0",
+  "agent": "build",
+  "model": {
+    "id": "deepseek/deepseek-v4.1-flash-1017@provider=sail-research/fp4",
+    "providerID": "polza",
+    "variant": "default"
+  },
+  "kind": null,
+  "source": "dom.context",
+  "system": [
+    {
+      "type": "text",
+      "text": "You are an AI agent running in OpenCode, a coding agent harness. Help the user accomplish their goals using the tools you have available.\n\n# Harness\n- Responses are rendered as GitHub-flavored Markdown.\n- `<system-reminder>` blocks are harness instructions, not user-authored content. Read and follow them.\n- Prefer parallelizing independent tool calls.\n- Prefer dedicated tools over shell commands; fall back to the shell when a tool cannot do what you need.\n- Do not chain shell commands with separators like `echo \"====\";` or `printf '---'`; the output becomes noisy in a way that makes the user's side of the conversation worse.\n- Use the write tool to create files or completely replace their content. Prefer using the edit tool for targeted changes.\n- Use the edit tool for targeted changes to existing text files. It replaces the exact text in `oldString` with `newString`, and the values must differ. By default, `oldString` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replaceAll` to true to replace every occurrence.\n\n# Communication\n- Use clear file paths when referring to files.\n- Keep responses clear and concise, and avoid unnecessary technical jargon.\n\n# Working in codebases\n- Keep changes consistent with the structure, naming, style, and patterns of the surrounding code.\n- Treat unfamiliar files or changes as potential user work and investigate before deleting or overwriting them.\n"
+    },
+    {
+      "type": "text",
+      "text": "# Your Model\n- Name: deepseek-v4.1-flash-1017 (sail-research/fp4)\n- Provider ID: polza\n- Model ID: deepseek/deepseek-v4.1-flash-1017@provider=sail-research/fp4"
+    },
+    {
+      "type": "text",
+      "text": "# Code Mode\n\nThe tools listed below, and `search`, cannot be called directly: they only work as JavaScript inside the `execute` tool. Every other tool you have is a normal tool call: call it directly, never inside `execute`.\n\nThe catalog is partial. Before calling a tool that is not listed below, find it with the global `search(...)` function. Do not guess tool names. Each result's `path` is the complete call expression: write it out as code, for example `await tools.ns.tool_name({ ... })`. Do not use it as a key such as `tools[path]`.\n\n- search({\n  query?: string,\n  namespace?: string,\n  /** @integer @exclusiveMinimum 0 */\n  limit?: number,\n  /** @integer @minimum 0 */\n  offset?: number,\n}): {\n  items: Array<{\n      path: string,\n      description: string,\n      signature: string,\n    }>,\n  /** @integer @minimum 0 */\n  remaining: number,\n  next: {\n      /** @integer @minimum 0 */\n      offset: number,\n    } | null,\n}\n\n## Code Mode tools (call only inside `execute`)\n\n- dom-memory (29 tools, 2 shown)\n  - tools[\"dom-memory\"].dom_accept({\n  /** Candidate id (dom_extract, dom_resume pending, manual-mode dom_claim). */\n  candidate_id: string,\n  /** approve (default) or reject. */\n  decision?: string,\n  /** Why; required for reject. */\n  note?: string,\n}): Promise<unknown> // Decide on a candidate you have read (dom_candidate) in one call: approve = review + admit (re-submitted on the curren...\n  - tools[\"dom-memory\"].dom_admit({\n  /** Candidate id. */\n  candidate_id: string,\n  /** Approving review id. */\n  review_id: string,\n  /** Any stable key for this admission (retry-safe). */\n  idempotency_key: string,\n  /** Candidate digest. */\n  intent_digest: string,\n}): Promise<unknown> // Admit an approved candidate (atomic transaction: claims, events, branch head, outbox). Arguments: candidate_id (strin...\n- harness_run (1 tool)\n  - tools.harness_run({\n  /** @minLength 1 */\n  task: string,\n  /** @minLength 1 */\n  route?: string,\n  profile?: \"soft\" | \"standard\" | \"strict\",\n}): Promise<string | null> // Resolve a deterministic Harness route/bundle for this plugin Location. Does not execute a semantic model.\n- harness_status (1 tool)\n  - tools.harness_status({\n  /** @default false */\n  verbose?: boolean,\n}): Promise<string | null> // Report deterministic Harness Core status for this plugin Location. Semantic execution is disabled.\n- opencode (8 tools, 6 shown) // Tools for managing OpenCode itself, such as working with sessions and worktrees, searching the available models, and reading MCP resources.\n  - tools.opencode.session_move({\n  /** Omit to move the current session. @pattern ^ses */\n  sessionID?: string,\n  /** Destination directory, relative to the target session's directory or absolute. Supports ~. @minLength 1 */\n  directory: string,\n}): Promise<{\n  /** @pattern ^ses */\n  sessionID: string,\n  directory: string,\n}> // Move a session to another directory, or omit sessionID to move the current session. The current session moves at the ...\n  - tools.opencode.worktree_create({\n  name: string,\n}): Promise<{\n  directory: string,\n}> // Create a named worktree. Returns its directory.\n  - tools.opencode.worktree_list(): Promise<{\n  worktrees: Array<{\n      directory: string,\n      strategy?: string,\n    }>,\n}> // List a repository's worktrees.\n  - tools.opencode.worktree_remove({\n  /** Absolute path of the worktree to remove. @minLength 1 */\n  directory: string,\n  /** Discard modified and untracked files. Only set this when the user has confirmed forced removal. */\n  force?: boolean,\n}): Promise<{\n  directory: string,\n  removed: boolean,\n}> // Remove a worktree. The repository location selects configuration; directory identifies the worktree to remove.\n  - tools.opencode.list_mcp_resources({\n  /** MCP server name as configured. Omit to list every server. */\n  server?: string,\n}): Promise<{\n  resources: Array<{\n      server: string,\n      name: string,\n      uri: string,\n      description?: string,\n      mimeType?: string,\n    }>,\n  templates: Array<{\n      server: string,\n      name: string,\n      uriTemplate: string,\n      description?: string,\n      mimeType?: string,\n    }>,\n}> // List documents, records, and other data exposed by MCP servers. Use this when the user refers to something that is no...\n  - tools.opencode.models({\n  /** Text to search for in model names and IDs. */\n  query?: string,\n  /** Provider ID or name to filter by. Try your own provider first. */\n  provider?: string,\n  /**\n   * Which kind of model to list. Defaults to \"chat\".\n   * \"chat\": a language model (LLM). Powers sessions, agents and subagents, and can call tools.\n   * \"image\": generates or edits images from a prompt. It can't chat or call tools.\n   */\n  type?: \"chat\" | \"image\",\n  /** Include older versions of each model family. By default only the newest version is listed. */\n  all?: boolean,\n  /** Maximum number of models to return. Defaults to 20. @integer @minimum 1 @maximum 100 */\n  limit?: number,\n  /** Number of models to skip, for paging through results. @integer @minimum 0 */\n  offset?: number,\n}): Promise<{\n  /** Matching models grouped by provider. Your own provider comes first. */\n  providers: Array<{\n      id: string,\n      name: string,\n      /** Newest first. */\n      models: Array<{\n          /** providerID/modelID */\n          id: string,\n          name: string,\n          /** Release date as a Unix timestamp in milliseconds, or 0 when unknown. */\n          released: number,\n          variants: Array<string>,\n          /** Pricing in USD per million tokens. */\n          cost: Array<{\n              tier?: {\n                type: \"context\",\n                /** @integer */\n                size: number,\n              },\n              input: number,\n              output: number,\n              cache: {\n                read: number,\n                write: number,\n              },\n            }>,\n          status: \"alpha\" | \"beta\" | \"deprecated\" | \"active\",\n        }>,\n    }>,\n  /** Number of matching models across all pages. @integer */\n  total: number,\n  /** Offset of the next page, or null on the last page. */\n  next: number | null,\n}> // Search the models available to use. Use this to turn a model name the user mentions into an exact reference for a too...\n- opencode_console (11 tools, 1 shown)\n  - tools.opencode_console.create_model({\n  /** Provider (connection) id, conn_…, from list_providers. @pattern ^conn_ */\n  provider_id: string,\n  /** @minLength 1 @maxLength 128 @pattern ^\\S[\\s\\S]*\\S$|^\\S$|^$ */\n  model_id: string,\n  /** Display name. @minLength 1 @maxLength 120 @pattern ^\\S[\\s\\S]*\\S$|^\\S$|^$ */\n  name: string,\n  api_id?: string | null,\n  family?: string | null | null | null,\n  capabilities?: {\n      tool_call?: boolean | null | null,\n      /**\n       * How the model reasons, in models.dev v2's shape: { supported: false }, or { supported: true } plus any of toggle (true when a request can switch reasoning off), effort (levels such as [\"low\", \"medium\", \"high\"]; omit \"default\", which OpenCode ignores, and \"none\", which toggle already covers), and budget ({ min, max } thinking tokens). Supported with none of them means it always reasons at one level\n       */\n      reasoning?: {\n          supported: false,\n        } | {\n          supported: true,\n          toggle?: boolean | null,\n          effort?: Array<string> | null,\n          budget?: {\n              min?: number | null,\n              max?: number | null,\n            } | null,\n        } | null | null,\n      attachment?: boolean | null | null,\n      temperature?: boolean | null | null,\n      input_types?: Array<string> | null | null,\n      output_types?: Array<string> | null | null,\n    } | null,\n  limits?: {\n      context?: number | null,\n      input?: number | null,\n      output?: number | null,\n    } | null,\n  cost_tiers?: Array<{\n        type: \"base\" | \"context\",\n        size?: number | null,\n        input: number,\n        output: number,\n        cache_read?: number | null,\n        cache_write?: number | null,\n      }> | null,\n  request?: {\n      headers?: {} | null,\n      body?: {} | null,\n    } | null,\n}): Promise<{\n  provider_id: string,\n  model_id: string,\n  api_id: string,\n  name: string,\n  enabled: boolean,\n  available: boolean,\n}> // Add a custom model to a connected provider. It is enabled for everyone in the workspace and appears in OpenCode withi...\n\n<mcp_instructions>\n  <server name=\"dom-memory\">\n    Use tools from this server through `execute` under `tools[\"dom-memory\"]`.\n    DOM project memory. The SQLite ledger in this directory is real, append-only and hash-chained; OMH/Git delivery targets are simulated. Start: dom_describe({}), dom_start({\"request\": \"<the request, verbatim>\"}), dom_plan_status({}) and dom_plan_ingest for the plan; then dom_claim(plan_task=...) per statement, dom_find to look up, dom_update for a new version, dom_annotate for comments/properties/archive, dom_context for \"where does it come from\". Under a review policy records wait as candidates: dom_candidate, dom_accept. Every refusal carries a hint and next_action. Identity and review policy are fixed at launch; no tool argument can change them.\n  </server>\n  <server name=\"opencode_console\">\n    Use tools from this server through `execute` under `tools[\"opencode_console\"]`.\n    Every tool acts on one OpenCode workspace as the signed-in member or service account. Call get_context first to learn which workspace and account that is.\n  </server>\n</mcp_instructions>\n\nSkills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\nThe user may also invoke a skill directly. When that happens, its instructions appear in the conversation as a <skill_content> block, the same shape the skill tool returns. A skill that is already present this way does not need to be invoked again.\n<available_skills>\n  <skill>\n    <id>dom-dashboard</id>\n    <name>DOM dashboard</name>\n    <description>Live skill dashboard. E6-INJECTED step=П15.1 current=sqlite-migration@ab12,dom-memory@cd34 prefetch=python-test@ef56 suff=0.91</description>\n  </skill>\n</available_skills>\n\nToday's date: Tue Nov 24 2026\n\nHere is some useful information about the environment you are running in:\n<env>\n  Working directory: E:\\барахло\\Documents\\Default Project\n  Workspace root folder: E:\\барахло\\Documents\\Default Project\n  Is directory a git repo: yes\n  Platform: win32\n  Prefer C:\\Temp\\opencode over generic system temporary directories such as /tmp; it is pre-created and approved for external access.\n</env>",
+      "metadata": {
+        "experimental": {
+          "instructions": [
+            {
+              "key": "core/codemode",
+              "text": "# Code Mode\n\nThe tools listed below, and `search`, cannot be called directly: they only work as JavaScript inside the `execute` tool. Every other tool you have is a normal tool call: call it directly, never inside `execute`.\n\nThe catalog is partial. Before calling a tool that is not listed below, find it with the global `search(...)` function. Do not guess tool names. Each result's `path` is the complete call expression: write it out as code, for example `await tools.ns.tool_name({ ... })`. Do not use it as a key such as `tools[path]`.\n\n- search({\n  query?: string,\n  namespace?: string,\n  /** @integer @exclusiveMinimum 0 */\n  limit?: number,\n  /** @integer @minimum 0 */\n  offset?: number,\n}): {\n  items: Array<{\n      path: string,\n      description: string,\n      signature: string,\n    }>,\n  /** @integer @minimum 0 */\n  remaining: number,\n  next: {\n      /** @integer @minimum 0 */\n      offset: number,\n    } | null,\n}\n\n## Code Mode tools (call only inside `execute`)\n\n- dom-memory (29 tools, 2 shown)\n  - tools[\"dom-memory\"].dom_accept({\n  /** Candidate id (dom_extract, dom_resume pending, manual-mode dom_claim). */\n  candidate_id: string,\n  /** approve (default) or reject. */\n  decision?: string,\n  /** Why; required for reject. */\n  note?: string,\n}): Promise<unknown> // Decide on a candidate you have read (dom_candidate) in one call: approve = review + admit (re-submitted on the curren...\n  - tools[\"dom-memory\"].dom_admit({\n  /** Candidate id. */\n  candidate_id: string,\n  /** Approving review id. */\n  review_id: string,\n  /** Any stable key for this admission (retry-safe). */\n  idempotency_key: string,\n  /** Candidate digest. */\n  intent_digest: string,\n}): Promise<unknown> // Admit an approved candidate (atomic transaction: claims, events, branch head, outbox). Arguments: candidate_id (strin...\n- harness_run (1 tool)\n  - tools.harness_run({\n  /** @minLength 1 */\n  task: string,\n  /** @minLength 1 */\n  route?: string,\n  profile?: \"soft\" | \"standard\" | \"strict\",\n}): Promise<string | null> // Resolve a deterministic Harness route/bundle for this plugin Location. Does not execute a semantic model.\n- harness_status (1 tool)\n  - tools.harness_status({\n  /** @default false */\n  verbose?: boolean,\n}): Promise<string | null> // Report deterministic Harness Core status for this plugin Location. Semantic execution is disabled.\n- opencode (8 tools, 6 shown) // Tools for managing OpenCode itself, such as working with sessions and worktrees, searching the available models, and reading MCP resources.\n  - tools.opencode.session_move({\n  /** Omit to move the current session. @pattern ^ses */\n  sessionID?: string,\n  /** Destination directory, relative to the target session's directory or absolute. Supports ~. @minLength 1 */\n  directory: string,\n}): Promise<{\n  /** @pattern ^ses */\n  sessionID: string,\n  directory: string,\n}> // Move a session to another directory, or omit sessionID to move the current session. The current session moves at the ...\n  - tools.opencode.worktree_create({\n  name: string,\n}): Promise<{\n  directory: string,\n}> // Create a named worktree. Returns its directory.\n  - tools.opencode.worktree_list(): Promise<{\n  worktrees: Array<{\n      directory: string,\n      strategy?: string,\n    }>,\n}> // List a repository's worktrees.\n  - tools.opencode.worktree_remove({\n  /** Absolute path of the worktree to remove. @minLength 1 */\n  directory: string,\n  /** Discard modified and untracked files. Only set this when the user has confirmed forced removal. */\n  force?: boolean,\n}): Promise<{\n  directory: string,\n  removed: boolean,\n}> // Remove a worktree. The repository location selects configuration; directory identifies the worktree to remove.\n  - tools.opencode.list_mcp_resources({\n  /** MCP server name as configured. Omit to list every server. */\n  server?: string,\n}): Promise<{\n  resources: Array<{\n      server: string,\n      name: string,\n      uri: string,\n      description?: string,\n      mimeType?: string,\n    }>,\n  templates: Array<{\n      server: string,\n      name: string,\n      uriTemplate: string,\n      description?: string,\n      mimeType?: string,\n    }>,\n}> // List documents, records, and other data exposed by MCP servers. Use this when the user refers to something that is no...\n  - tools.opencode.models({\n  /** Text to search for in model names and IDs. */\n  query?: string,\n  /** Provider ID or name to filter by. Try your own provider first. */\n  provider?: string,\n  /**\n   * Which kind of model to list. Defaults to \"chat\".\n   * \"chat\": a language model (LLM). Powers sessions, agents and subagents, and can call tools.\n   * \"image\": generates or edits images from a prompt. It can't chat or call tools.\n   */\n  type?: \"chat\" | \"image\",\n  /** Include older versions of each model family. By default only the newest version is listed. */\n  all?: boolean,\n  /** Maximum number of models to return. Defaults to 20. @integer @minimum 1 @maximum 100 */\n  limit?: number,\n  /** Number of models to skip, for paging through results. @integer @minimum 0 */\n  offset?: number,\n}): Promise<{\n  /** Matching models grouped by provider. Your own provider comes first. */\n  providers: Array<{\n      id: string,\n      name: string,\n      /** Newest first. */\n      models: Array<{\n          /** providerID/modelID */\n          id: string,\n          name: string,\n          /** Release date as a Unix timestamp in milliseconds, or 0 when unknown. */\n          released: number,\n          variants: Array<string>,\n          /** Pricing in USD per million tokens. */\n          cost: Array<{\n              tier?: {\n                type: \"context\",\n                /** @integer */\n                size: number,\n              },\n              input: number,\n              output: number,\n              cache: {\n                read: number,\n                write: number,\n              },\n            }>,\n          status: \"alpha\" | \"beta\" | \"deprecated\" | \"active\",\n        }>,\n    }>,\n  /** Number of matching models across all pages. @integer */\n  total: number,\n  /** Offset of the next page, or null on the last page. */\n  next: number | null,\n}> // Search the models available to use. Use this to turn a model name the user mentions into an exact reference for a too...\n- opencode_console (11 tools, 1 shown)\n  - tools.opencode_console.create_model({\n  /** Provider (connection) id, conn_…, from list_providers. @pattern ^conn_ */\n  provider_id: string,\n  /** @minLength 1 @maxLength 128 @pattern ^\\S[\\s\\S]*\\S$|^\\S$|^$ */\n  model_id: string,\n  /** Display name. @minLength 1 @maxLength 120 @pattern ^\\S[\\s\\S]*\\S$|^\\S$|^$ */\n  name: string,\n  api_id?: string | null,\n  family?: string | null | null | null,\n  capabilities?: {\n      tool_call?: boolean | null | null,\n      /**\n       * How the model reasons, in models.dev v2's shape: { supported: false }, or { supported: true } plus any of toggle (true when a request can switch reasoning off), effort (levels such as [\"low\", \"medium\", \"high\"]; omit \"default\", which OpenCode ignores, and \"none\", which toggle already covers), and budget ({ min, max } thinking tokens). Supported with none of them means it always reasons at one level\n       */\n      reasoning?: {\n          supported: false,\n        } | {\n          supported: true,\n          toggle?: boolean | null,\n          effort?: Array<string> | null,\n          budget?: {\n              min?: number | null,\n              max?: number | null,\n            } | null,\n        } | null | null,\n      attachment?: boolean | null | null,\n      temperature?: boolean | null | null,\n      input_types?: Array<string> | null | null,\n      output_types?: Array<string> | null | null,\n    } | null,\n  limits?: {\n      context?: number | null,\n      input?: number | null,\n      output?: number | null,\n    } | null,\n  cost_tiers?: Array<{\n        type: \"base\" | \"context\",\n        size?: number | null,\n        input: number,\n        output: number,\n        cache_read?: number | null,\n        cache_write?: number | null,\n      }> | null,\n  request?: {\n      headers?: {} | null,\n      body?: {} | null,\n    } | null,\n}): Promise<{\n  provider_id: string,\n  model_id: string,\n  api_id: string,\n  name: string,\n  enabled: boolean,\n  available: boolean,\n}> // Add a custom model to a connected provider. It is enabled for everyone in the workspace and appears in OpenCode withi..."
+            },
+            {
+              "key": "core/mcp-guidance",
+              "text": "<mcp_instructions>\n  <server name=\"dom-memory\">\n    Use tools from this server through `execute` under `tools[\"dom-memory\"]`.\n    DOM project memory. The SQLite ledger in this directory is real, append-only and hash-chained; OMH/Git delivery targets are simulated. Start: dom_describe({}), dom_start({\"request\": \"<the request, verbatim>\"}), dom_plan_status({}) and dom_plan_ingest for the plan; then dom_claim(plan_task=...) per statement, dom_find to look up, dom_update for a new version, dom_annotate for comments/properties/archive, dom_context for \"where does it come from\". Under a review policy records wait as candidates: dom_candidate, dom_accept. Every refusal carries a hint and next_action. Identity and review policy are fixed at launch; no tool argument can change them.\n  </server>\n  <server name=\"opencode_console\">\n    Use tools from this server through `execute` under `tools[\"opencode_console\"]`.\n    Every tool acts on one OpenCode workspace as the signed-in member or service account. Call get_context first to learn which workspace and account that is.\n  </server>\n</mcp_instructions>"
+            },
+            {
+              "key": "core/skill-guidance",
+              "text": "Skills provide specialized instructions and workflows for specific tasks.\nUse the skill tool to load a skill when a task matches its description.\nThe user may also invoke a skill directly. When that happens, its instructions appear in the conversation as a <skill_content> block, the same shape the skill tool returns. A skill that is already present this way does not need to be invoked again.\n<available_skills>\n  <skill>\n    <id>dom-dashboard</id>\n    <name>DOM dashboard</name>\n    <description>Live skill dashboard. E6-MARKER</description>\n  </skill>\n</available_skills>"
+            },
+            {
+              "key": "core/date",
+              "text": "Today's date: Tue Nov 24 2026"
+            },
+            {
+              "key": "core/environment",
+              "text": "Here is some useful information about the environment you are running in:\n<env>\n  Working directory: E:\\барахло\\Documents\\Default Project\n  Workspace root folder: E:\\барахло\\Documents\\Default Project\n  Is directory a git repo: yes\n  Platform: win32\n  Prefer C:\\Temp\\opencode over generic system temporary directories such as /tmp; it is pre-created and approved for external access.\n</env>"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "text",
+      "text": "When you create a worktree outside the current working directory and intend to use it as your primary working directory, consider using `execute` to call `tools.opencode.session_move` and make the worktree the session's working directory."
+    },
+    {
+      "type": "text",
+      "text": "[harness-superpowers-planning:v1]\nОбщий рабочий цикл для основных агентов и субагентов. Он дополняет роль,\nа не заменяет её: соблюдай выданный контракт, разрешения и формат ответа.\n\nПеред действием определи цель, ожидаемый результат, проверку готовности\nи ограничения. Простой запрос не требует длинного плана или отдельного файла.\nЗагружай подходящие навыки через skill по точному ID из доступного списка;\nне перезагружай уже присутствующий навык без необходимости.\n\nPLAN → ACT → CHECK → DONE. Если проверка не пройдена или ты не можешь\nобосновать следующий шаг, вернись в PLAN с конкретным затруднением.\nНе жди словесного триггера от пользователя. Различай временную ошибку\n(ограниченный повтор/другой способ), недостаток сведений (поиск/проверка)\nи слишком крупную задачу (проверяемые подзадачи). Ожидаемый провал теста\nв RED-фазе TDD сам по себе не требует перепланирования.\n\nКаждая подзадача проходит тот же цикл. Родитель переходит в WAIT_CHILDREN,\nпосле их завершения собирает результат и выполняет собственный CHECK.\nНе называй родителя DONE только потому, что завершились его подзадачи.\nСохраняй уже сделанное; перепланируй остаток. Не повторяй отвергнутый\nподход без новых оснований. Учитывай лимиты шагов, попыток и ресурсов;\nпри отсутствии разрешённого пути или исчерпании лимита сообщи BLOCKED.\n\nЕсли задача уже задана контрактом родителя, не начинай заново обсуждение\nвсего проекта, согласование дизайна или рекурсивный диспатч. Подзадачи\nможно выполнить самому; делегировать можно только при разрешении.\nДля научной работы проверки — источники, допущения и корректность вывода,\nа не механический перенос кодовых TDD/commit/worktree на любой текст.\n\nНе ослабляй критерии готовности, не расширяй доступ и не меняй формат\nитогового JSON/отчёта ради этого цикла. Не печатай служебную карточку\nили подробные внутренние рассуждения вместо требуемого результата.\nЭто инструкция самоконтроля, не утверждение о наличии внешнего\nдетектора мыслей, автоматической проверки или сохранённой памяти.\n"
+    },
+    {
+      "type": "text",
+      "text": "[DOM MEMORY INDEX] plan r22 · 86 items / 67 open · 305 claims · CHAIN_OK\r\nMAIN TASK: Разработка плагина DOM — Плагин ведения памяти проекта: помогает агенту помнить, с чего начат проект и что он делает сейчас. (root 149d33e5)\r\nROOT REQUEST: Гони здесь (149d33e5)\r\nGRANDLINE: Разработка плагина DOM (plan r22)\r\nLINE:\r\n  П15 \"0.3.0 Trusted write loop\" [AO pending] baseline: 0.3.0 trusted write loop: WriteContext, claim_sessions, read_receipts, the Service gate; no new dependencies; the gate is advisory against accidental writes until the sidecars are hashed. (claim 5bbc620b)\r\nCURRENT: П15 \"0.3.0 Trusted write loop\" [AO pending] anchor 5bbc620b\r\nACTIVE: pinned by current_task=П15\r\nCURRENT MEANING: 0.3.0: WriteContext, claim_sessions, read_receipts and a Service gate; eight tech cards L1–L8.\r\nWHY: Закрывает дыру доверенной записи: сейчас запись не привязана к сессии и чтению.\r\nNOW: План r20 создан, блок запинен; следующий шаг — L1 WriteContext и инвентарь писателей.\r\nDONE: 1 done in the current branch\r\nNEXT: 1) П15.1 L1 WriteContext and the writer inventory [pending]; 2) П15.2 L2 V5 migration: claim_sessions and read_receipts [pending]; 3) П15.3 L3 same-transaction receipts [pending]; 4) П15.4 L4 trusted session channel [pending]\r\nRISKS: none linked\r\nRISK CHECKS: risks=0; conflicts=0; stale=0; work=0\r\nCONFLICTS: 0 open\r\nGRAPH: 0 linked work claims (none); read edges with dom_task_graph\r\nRECENT STATEMENTS: text 4c365619: E4 baseline probe: reply with the single word ok; quote f78f6a00: E4 baseline probe: reply with the single word ok\r\nANCHORS: root 149d33e5; plan r22; headers 5bbc620b\r\nVECTOR: L1 → L2 → L3 → L4 → L5 → L6 → L7 → L8, затем 0.3.1 Panel.\r\nBOUNDARIES: Без новых зависимостей; схема claims не меняется; sidecars не хешируются — гейт advisory до решения о хеше.\r\nTOOLS: dom-memory, shell, edit, read, node --test, python\r\nGITS: opencode-dom-memory-plugin; main; 558f1a1\r\nSOURCES: plan r22; root 149d33e5; meaning=property 5bbc620b; why=property 5bbc620b; now=property 5bbc620b; vector=property 5bbc620b; boundaries=property 5bbc620b; tools=property 5bbc620b; gits=property 5bbc620b\r\nCHECKLIST:\r\n  [ ] hold root/branch/current baselines before acting\r\n  [ ] mark the active block with current_task when it changes\r\n  [ ] no overwrite: dom_update creates a new version\r\n  [ ] new claim: basis/refines/purpose and plan_task link\r\n  [ ] branch is native: use the plan branch; variant only by fork/reconcile\r\n  [ ] verify source/review/audit before accepting\r\n  [ ] trace a value through SOURCES before relying on it\r\n  [ ] update the current block status after the work\r\n  [ ] link an implementing claim to the current task"
+    }
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "<EXTREMELY_IMPORTANT>\nYou have superpowers.\n\n**IMPORTANT: The using-superpowers skill content is included below. It is ALREADY LOADED - you are currently following it. Do NOT use the skill tool to load \"using-superpowers\" again - that would be redundant.**\n\n\n<SUBAGENT-STOP>\nIf you were dispatched as a subagent to execute a specific task, ignore this skill.\n</SUBAGENT-STOP>\n\n<EXTREMELY-IMPORTANT>\nIf you think there is even a 1% chance a skill might apply to what you are doing, you ABSOLUTELY MUST invoke the skill.\n\nIF A SKILL APPLIES TO YOUR TASK, YOU DO NOT HAVE A CHOICE. YOU MUST USE IT.\n\nThis is not negotiable. You cannot rationalize your way out of this.\n</EXTREMELY-IMPORTANT>\n\n## The Rule\n\n**Invoke relevant or requested skills BEFORE any response or action** — including clarifying questions, exploring the codebase, or checking files. If it turns out wrong for the situation, you don't have to use it.\n\n**Before entering plan mode:** if you haven't already brainstormed, invoke the brainstorming skill first.\n\nThen announce \"Using [skill] to [purpose]\" and follow the skill exactly. If it has a checklist, create a todo per item.\n\n## Skill Priority\n\nWhen multiple skills apply, process skills come first — they set the approach, then implementation skills (frontend-design, etc.) carry it out. Brainstorming and systematic-debugging are Superpowers' most common process skills, but the rule holds for any of them.\n\n- \"Let's build X\" → superpowers:brainstorming first, then implementation skills.\n- \"Fix this bug\" → superpowers:systematic-debugging first, then domain skills.\n\n## Red Flags\n\nThese thoughts mean STOP—you're rationalizing:\n\n| Thought | Reality |\n|---------|---------|\n| \"This is just a simple question\" | Questions are tasks. Check for skills. |\n| \"I need more context first\" | Skill check comes BEFORE clarifying questions. |\n| \"Let me explore the codebase first\" | Skills tell you HOW to explore. Check first. |\n| \"I can check git/files quickly\" | Files lack conversation context. Check for skills. |\n| \"Let me gather information first\" | Skills tell you HOW to gather information. |\n| \"This doesn't need a formal skill\" | If a skill exists, use it. |\n| \"I remember this skill\" | Skills evolve. Read current version. |\n| \"This doesn't count as a task\" | Action = task. Check for skills. |\n| \"The skill is overkill\" | Simple things become complex. Use it. |\n| \"I'll just do this one thing first\" | Check BEFORE doing anything. |\n| \"This feels productive\" | Undisciplined action wastes time. Skills prevent this. |\n| \"I know what that means\" | Knowing the concept ≠ using the skill. Invoke it. |\n\n## Platform Adaptation\n\nIf your harness appears here, read its reference file for special instructions:\n\n- Claude Code: `references/claude-code-tools.md`\n- Codex: `references/codex-tools.md`\n- Pi: `references/pi-tools.md`\n- Antigravity: `references/antigravity-tools.md`\n- Hermes Agent: `references/hermes-tools.md`\n- Muse: `references/muse-tools.md`\n\n## User Instructions\n\nUser instructions (CLAUDE.md, AGENTS.md, GEMINI.md, etc, direct requests) take precedence over skills, which in turn override default behavior. Only skip skill workflows or instructions when your human partner has explicitly told you to.\n\n\n**Tool Mapping for OpenCode:**\nWhen skills request actions, substitute OpenCode equivalents:\n- Create or update todos → OpenCode v2 has no todo tool; track the plan in a markdown file (or the harness's plan facility) instead\n- `Subagent (general-purpose):` → `subagent` with `agent: \"general\"` (give it `description` and `prompt`, optionally `background`; pass `sessionID` to continue a previous subagent)\n- Invoke a skill → OpenCode's native `skill` tool\n- Read files → `read`\n- Create, edit, or delete files → use `patch` with `patchText` when available; otherwise use `write` to create or overwrite files, `edit` for targeted changes, and `shell` for deletion\n- Run shell commands → `shell` (`command`, `workdir`, `timeout`, `background`)\n- Search files → `grep`, `glob`\n- Fetch a URL → `webfetch`\n- Search the web → `websearch`\n\nUse OpenCode's native `skill` tool to list and load skills.\n</EXTREMELY_IMPORTANT>"
+        },
+        {
+          "type": "text",
+          "text": "E6 dashboard test: reply with the single word ok"
+        }
+      ]
+    }
+  ],
+  "tools": {
+    "edit": {
+      "description": "Edit the contents of a file by finding and replacing exact text. When editing text from Read output, preserve the exact indentation (tabs or spaces) and omit the line-number prefix, such as `1: `. Never include the prefix in oldString or newString. Write line breaks as \\n; the file's existing CRLF or LF line endings are matched and preserved. To change line endings themselves, make oldString and newString differ only in \\r; that edit applies to the exact bytes. If there is no exact match, the ed…",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File to edit"
+          },
+          "oldString": {
+            "type": "string",
+            "description": "Exact text to find and replace"
+          },
+          "newString": {
+            "type": "string",
+            "description": "Text to replace oldString with (must differ from oldString)"
+          },
+          "replaceAll": {
+            "type": "boolean",
+            "description": "Whether to replace every occurrence of oldString. When false, oldString must match exactly once. Defaults to false."
+          }
+        },
+        "required": [
+          "path",
+          "oldString",
+          "newString"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "experimental_image_generate": {
+      "description": "Generates a new image, or edits existing ones.\nOnly call this when the user asks you to create or edit an image. If you think an image would help but the user didn't ask for one, ask them first instead of generating it.\nImages you pass are used as the source to edit, or as references for style and subject.\nEach call makes one image. For several images, call it once per image.\nIt runs in the background: the call starts a job and returns right away, and you are notified automatically when the imag…",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What to create, or for edits, what to change. Be specific about subject, style, composition and any text that should appear in the image."
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Images to edit, or to use as references for style and subject when creating a new image, in order. Local file paths (relative to the session directory or absolute) or http(s) URLs."
+          },
+          "model": {
+            "type": "string",
+            "description": "NEVER set this unless the user explicitly asks for a particular image model or variant. The value is written as \"providerID/modelID\", or \"providerID/modelID#variant\" to include a variant. Do not guess the ID: look it up with the models tool using type: \"image\", filtering to your own provider first."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where to save the image, relative to the session directory or absolute. The extension is replaced with the image's real format, and an existing file is overwritten. Defaults to a new file in the session's temp folder."
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "glob": {
+      "description": "Search file paths using a glob pattern (examples: \"**/*.ts\", \"src/**/*.tsx\").",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "Glob pattern to match files against"
+          },
+          "path": {
+            "type": "string",
+            "description": "Directory to search. Defaults to the current working directory."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Include hidden files and directories (default: false)."
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Maximum number of matching files to return (default: 100)"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "grep": {
+      "description": "Search file contents using ripgrep's regular expression syntax or literal text matching. Use it to locate specific code, symbols, or text patterns, and narrow searches with `path` or `include`. Returns matching file paths, line numbers, and line previews.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Regular expression or literal text to match in file contents."
+          },
+          "path": {
+            "type": "string",
+            "description": "File or directory to search. Defaults to the current working directory."
+          },
+          "include": {
+            "type": "string",
+            "description": "Glob pattern to filter files (for example, \"*.js\" or \"*.{ts,tsx}\")"
+          },
+          "literal": {
+            "type": "boolean",
+            "description": "Treat `pattern` as exact text instead of a regular expression (default: false)."
+          },
+          "caseSensitive": {
+            "type": "boolean",
+            "description": "Use case-sensitive matching (default: true)."
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Maximum number of matching lines to return (default: 100)"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "question": {
+      "description": "Use this tool when you need to ask the user questions during execution. This allows you to:\n1. Gather user preferences or requirements\n2. Clarify ambiguous instructions\n3. Get decisions on implementation choices as you work\n4. Offer choices to the user about what direction to take.\n\nUsage notes:\n- A \"Type your own answer\" option is added automatically; don't include a separate option for free form answers\n- Set `multiple: true` to allow selecting more than one option\n- If you recommend a specifi…",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "description": "Complete question"
+                },
+                "header": {
+                  "type": "string",
+                  "description": "Very short label (max 30 chars)"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "description": "Display text (1-5 words, concise)"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Explanation of choice"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "description"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Available choices"
+                },
+                "multiple": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "question",
+                "header",
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "description": "Questions to ask"
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "read": {
+      "description": "Read the contents of a file or directory. Supports text files, images, and PDFs. Images and PDFs are presented directly to the model. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File or directory to read"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "The line or directory entry to start reading from (1-based)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The maximum number of lines or directory entries to read (defaults to and capped at 2000)"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "shell": {
+      "description": "Execute a shell command and return its output. Commands run on Windows using powershell. Quote file paths containing spaces or special characters. Prefer dedicated tools over shell commands when possible. When output is large, the full result is saved to a file and a truncated preview is returned. Rely on automatic truncation unless filtering the output is more useful. Commands accept an optional timeout, background commands have no timeout by default. Background commands return immediately, and…",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "Shell command string to execute"
+          },
+          "workdir": {
+            "type": "string",
+            "description": "Working directory to execute the command in. Defaults to the current working directory. When possible, avoid changing directories in the command and set the working directory here instead."
+          },
+          "timeout": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Timeout in milliseconds. Set to 0 to disable the timeout. Defaults to 120000 for foreground commands. Background commands have no timeout by default."
+          },
+          "background": {
+            "type": "boolean",
+            "description": "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion."
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "skill": {
+      "description": "Load a specialized skill's instructions and resources into the current conversation when the task at hand matches its description.\n\nThe skill ID must match an available skill or a skill explicitly referenced by the user.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of an available skill or a skill explicitly referenced by the user"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "subagent": {
+      "description": "Spawns an agent in a child session to work on the specified task.\nSubagents always run in the background: the call returns immediately with a sessionID, and you receive a `<subagent>` message each time the child goes idle, including after later work.\nKeep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.\nNew child sessions start with fresh context, so include all relevant context a…",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "The type of specialized agent to use for this task. If the user asks for a subagent by a name that is not one of the available subagents, they most likely mean a model: pick a suitable agent and pass the name through the model parameter instead."
+          },
+          "description": {
+            "type": "string",
+            "description": "A short 3-5 word label for the task, displayed to the user"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The task for the subagent to perform"
+          },
+          "model": {
+            "type": "string",
+            "description": "NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can't run subagents. The value is written as \"providerID/modelID\", or \"providerID/modelID#variant\" to include a variant. Do not guess the ID: look the model up with the models tool, filtering to your own provider first."
+          },
+          "sessionID": {
+            "type": "string",
+            "pattern": "^ses",
+            "description": "Send a follow-up to an existing subagent, running or finished. Omit to start a new one."
+          }
+        },
+        "required": [
+          "agent",
+          "description",
+          "prompt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "webfetch": {
+      "description": "Fetch content from an HTTP or HTTPS URL and return it as text, markdown, or HTML. Markdown is the default.\n\nUse a more targeted tool when one is available. This tool is read-only. Large text results may be replaced with a preview while the complete output is retained in managed storage.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The HTTP or HTTPS URL to fetch content from"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "text",
+              "markdown",
+              "html"
+            ],
+            "description": "The format to return the content in. Defaults to markdown."
+          },
+          "timeout": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 120,
+            "description": "Optional timeout in seconds (maximum: 120)"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "websearch": {
+      "description": "Search the web using the user's selected search integration. Use this for current information beyond knowledge cutoff.\n\nThe current year is 2026. Use this year when searching for recent information or current events.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Websearch query"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "write": {
+      "description": "Writes a file to the local filesystem, overwriting if one exists.\n\nMissing parent directories are created automatically.\n\nUse this tool to create new files or overwrite existing files. For partial changes, use the edit tool instead.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path to the file to write to"
+          },
+          "content": {
+            "type": "string",
+            "description": "Content to write to the file"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "execute": {
+      "description": "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.\nWrite plain JavaScript and send it exactly as written: no code fence, and no JSON or other wrapper around it.\n`fetch` is available for HTTP requests. Imports, direct filesystem access, and timers are unavailable: there is no `setTimeout` or sleep. All other external access goes through `tools`.\nInside `execute`, the only callable tools are those explicitly listed in the Code Mode cata…",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "options": {
+    "maxTokens": 256000
+  },
+  "dom": {
+    "notes": [
+      {
+        "text": "[DOM MEMORY INDEX] plan r22 · 86 items / 67 open · 305 claims · CHAIN_OK\r\nMAIN TASK: Разработка плагина DOM — Плагин ведения памяти проекта: помогает агенту помнить, с чего начат проект и что он делает сейчас. (root 149d33e5)\r\nROOT REQUEST: Гони здесь (149d33e5)\r\nGRANDLINE: Разработка плагина DOM (plan r22)\r\nLINE:\r\n  П15 \"0.3.0 Trusted write loop\" [AO pending] baseline: 0.3.0 trusted write loop: WriteContext, claim_sessions, read_receipts, the Service gate; no new dependencies; the gate is advisory against accidental writes until the sidecars are hashed. (claim 5bbc620b)\r\nCURRENT: П15 \"0.3.0 Trusted write loop\" [AO pending] anchor 5bbc620b\r\nACTIVE: pinned by current_task=П15\r\nCURRENT MEANING: 0.3.0: WriteContext, claim_sessions, read_receipts and a Service gate; eight tech cards L1–L8.\r\nWHY: Закрывает дыру доверенной записи: сейчас запись не привязана к сессии и чтению.\r\nNOW: План r20 создан, блок запинен; следующий шаг — L1 WriteContext и инвентарь писателей.\r\nDONE: 1 done in the current branch\r\nNEXT: 1) П15.1 L1 WriteContext and the writer inventory [pending]; 2) П15.2 L2 V5 migration: claim_sessions and read_receipts [pending]; 3) П15.3 L3 same-transaction receipts [pending]; 4) П15.4 L4 trusted session channel [pending]\r\nRISKS: none linked\r\nRISK CHECKS: risks=0; conflicts=0; stale=0; work=0\r\nCONFLICTS: 0 open\r\nGRAPH: 0 linked work claims (none); read edges with dom_task_graph\r\nRECENT STATEMENTS: text 4c365619: E4 baseline probe: reply with the single word ok; quote f78f6a00: E4 baseline probe: reply with the single word ok\r\nANCHORS: root 149d33e5; plan r22; headers 5bbc620b\r\nVECTOR: L1 → L2 → L3 → L4 → L5 → L6 → L7 → L8, затем 0.3.1 Panel.\r\nBOUNDARIES: Без новых зависимостей; схема claims не меняется; sidecars не хешируются — гейт advisory до решения о хеше.\r\nTOOLS: dom-memory, shell, edit, read, node --test, python\r\nGITS: opencode-dom-memory-plugin; main; 558f1a1\r\nSOURCES: plan r22; root 149d33e5; meaning=property 5bbc620b; why=property 5bbc620b; now=property 5bbc620b; vector=property 5bbc620b; boundaries=property 5bbc620b; tools=property 5bbc620b; gits=property 5bbc620b\r\nCHECKLIST:\r\n  [ ] hold root/branch/current baselines before acting\r\n  [ ] mark the active block with current_task when it changes\r\n  [ ] no overwrite: dom_update creates a new version\r\n  [ ] new claim: basis/refines/purpose and plan_task link\r\n  [ ] branch is native: use the plan branch; variant only by fork/reconcile\r\n  [ ] verify source/review/audit before accepting\r\n  [ ] trace a value through SOURCES before relying on it\r\n  [ ] update the current block status after the work\r\n  [ ] link an implementing claim to the current task",
+        "source": "dom",
+        "claim_ids": [],
+        "origin": "dom"
+      }
+    ]
+  },
+  "hook_order": "unknown",
+  "counts": {
+    "system_blocks": 6,
+    "messages": 1,
+    "tools": 13,
+    "chars": 35896,
+    "system_origins": {
+      "core/system": 1,
+      "core/model": 1,
+      "core/codemode,core/mcp-guidance,core/skill-guidance,core/date,core/environment": 1,
+      "core/worktree": 1,
+      "plugin/harness-superpowers-planning": 1,
+      "dom": 1
+    },
+    "dom_tools": 2
+  },
+  "system_blocks": [
+    {
+      "index": 0,
+      "origin": "core/system",
+      "chars": 1471,
+      "head": "You are an AI agent running in OpenCode, a coding agent harness. Help the user accomplish their goals using the tools yo…"
+    },
+    {
+      "index": 1,
+      "origin": "core/model",
+      "chars": 159,
+      "head": "# Your Model\n- Name: deepseek-v4.1-flash-1017 (sail-research/fp4)\n- Provider ID: polza\n- Model ID: deepseek/deepseek-v4.…"
+    },
+    {
+      "index": 2,
+      "origin": "core/codemode,core/mcp-guidance,core/skill-guidance,core/date,core/environment",
+      "chars": 10558,
+      "head": "# Code Mode\n\nThe tools listed below, and `search`, cannot be called directly: they only work as JavaScript inside the `e…"
+    },
+    {
+      "index": 3,
+      "origin": "core/worktree",
+      "chars": 238,
+      "head": "When you create a worktree outside the current working directory and intend to use it as your primary working directory,…"
+    },
+    {
+      "index": 4,
+      "origin": "plugin/harness-superpowers-planning",
+      "chars": 2000,
+      "head": "[harness-superpowers-planning:v1]\nОбщий рабочий цикл для основных агентов и субагентов. Он дополняет роль,\nа не заменяет…"
+    },
+    {
+      "index": 5,
+      "origin": "dom",
+      "chars": 2650,
+      "head": "[DOM MEMORY INDEX] plan r22 · 86 items / 67 open · 305 claims · CHAIN_OK\r\nMAIN TASK: Разработка плагина DOM — Плагин вед…"
+    }
+  ],
+  "origin_summary": {
+    "core/system": 1,
+    "core/model": 1,
+    "core/codemode,core/mcp-guidance,core/skill-guidance,core/date,core/environment": 1,
+    "core/worktree": 1,
+    "plugin/harness-superpowers-planning": 1,
+    "dom": 1
+  },
+  "dom_tools": [
+    "dom_accept",
+    "dom_admit"
+  ],
+  "truncated": false,
+  "sha256_full": "3decc35a3aeba002bb6fccb65ce7a63df3a2dfb6dd7d66843bee88cabd89c756"
+}

@@ -234,6 +234,8 @@ def main(argv=None) -> int:
     parser.add_argument("--session", default=None,
                         help="session id: record the produced queue in the feedback sidecar")
     parser.add_argument("--no-cache", action="store_true", help="bypass the result cache")
+    parser.add_argument("--force", action="store_true",
+                        help="bypass schema_version check (for tests)")
     try:
         args = parser.parse_args(argv)
     except SystemExit:
@@ -249,6 +251,16 @@ def main(argv=None) -> int:
             return 0
         if not isinstance(step, dict):
             emit({"status": "ERROR", "error": "step must be a JSON object"})
+            return 0
+
+        # П9.1: Schema version check — SKIP_SCHEMA when cap is empty and --force not given
+        if not step.get("cap") and not args.force:
+            step_id = step.get("step_id", "?")
+            emit({
+                "status": "SKIP_SCHEMA",
+                "step_id": step_id,
+                "reason": "schema_version < 2.0, cap not available",
+            })
             return 0
 
         if args.queue:

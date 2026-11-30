@@ -1,0 +1,68 @@
+{
+  "schema": "cnu-registry/1",
+  "entries": [
+    {
+      "name": "test",
+      "l1_artifact": "artifact",
+      "l2_mechanism": "mechanism",
+      "l3_process": "repeatable",
+      "l4_risk": "prevents data loss",
+      "l5_strategy": "improves quality every cycle",
+      "verdict": "SIMPLIFY"
+    },
+    {
+      "name": "test",
+      "l1_artifact": "artifact",
+      "l2_mechanism": "mechanism",
+      "l3_process": "repeatable",
+      "l4_risk": "prevents data loss",
+      "l5_strategy": "improves quality every cycle",
+      "verdict": "SIMPLIFY"
+    },
+    {
+      "name": "test",
+      "l1_artifact": "artifact",
+      "l2_mechanism": "mechanism",
+      "l3_process": "repeatable",
+      "l4_risk": "prevents data loss",
+      "l5_strategy": "improves quality every cycle",
+      "verdict": "SIMPLIFY"
+    },
+    {
+      "name": "test",
+      "l1_artifact": "artifact",
+      "l2_mechanism": "mechanism",
+      "l3_process": "repeatable",
+      "l4_risk": "prevents data loss",
+      "l5_strategy": "improves quality every cycle",
+      "verdict": "SIMPLIFY"
+    },
+    {
+      "name": "test",
+      "l1_artifact": "artifact",
+      "l2_mechanism": "mechanism",
+      "l3_process": "repeatable",
+      "l4_risk": "prevents data loss",
+      "l5_strategy": "improves quality every cycle",
+      "verdict": "SIMPLIFY"
+    },
+    {
+      "name": "test",
+      "l1_artifact": "artifact",
+      "l2_mechanism": "mechanism",
+      "l3_process": "repeatable",
+      "l4_risk": "prevents data loss",
+      "l5_strategy": "improves quality every cycle",
+      "verdict": "SIMPLIFY"
+    },
+    {
+      "name": "test",
+      "l1_artifact": "artifact text that is long enough",
+      "l2_mechanism": "mechanism details with sufficient length",
+      "l3_process": "repeatable deterministic pipeline description",
+      "l4_risk": "prevents silent data loss and degradation",
+      "l5_strategy": "improves quality every cycle measurably",
+      "verdict": "ADOPT"
+    }
+  ]
+}

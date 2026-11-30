@@ -132,6 +132,22 @@ def clause(context, markers):
     return ''
 
 
+def linked_claim(c, task_id, roles, limit):
+    """Latest single linked work claim as (text, claim_id) or ('', '')."""
+    if not roles:
+        return '', ''
+    placeholders = ','.join('?' * len(roles))
+    row = c.execute(
+        'SELECT cl.id FROM task_claims tc JOIN claims cl ON cl.id=tc.claim_id '
+        'WHERE tc.plan_task_id=? AND tc.role IN (%s) ORDER BY cl.rowid DESC LIMIT 1' % placeholders,
+        (task_id,) + tuple(roles),
+    ).fetchone()
+    if not row:
+        return '', ''
+    text = distill(planning._claim_text(c, row['id']) or '', limit)
+    return (text, row['id']) if text else ('', '')
+
+
 def linked_claims_multi(c, task_id, roles, limit, max_count=3):
     """Latest N linked work claims as a list of (text, claim_id), oldest first."""
     if not roles:

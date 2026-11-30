@@ -51,7 +51,21 @@ def main() -> int:
         assert "sqlite-migration" in data["block_text"], data["block_text"]
 
         # 2. Without a declared cap there is no invented cap signal (fail-open).
-        empty = produce({"title": "L2 V5 migration"}, env)
+        #    П9.1: use --force to bypass SKIP_SCHEMA check for this test case.
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "--step",
+             json.dumps({"title": "L2 V5 migration"}, ensure_ascii=False),
+             "--no-cache", "--force"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+            env=env,
+        )
+        assert result.returncode == 0, (result.returncode, result.stderr)
+        assert result.stdout.count("\n") == 1, result.stdout[:200]
+        empty = json.loads(result.stdout)
+        assert empty["status"] == "OK", empty
         assert empty["state"]["capSet"] == [], empty["state"]
         assert empty["missing_caps"] == [], empty["missing_caps"]
 

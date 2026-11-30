@@ -165,6 +165,14 @@ def _provides_tokens(skill) -> set[str]:
     return {token for token in tokens if token}
 
 
+def _card_provides_tokens(card: Optional[dict]) -> set[str]:
+    """Curated card declarations: ``verified_provides`` falls back to ``provides``."""
+    if not isinstance(card, dict):
+        return set()
+    values = card.get('verified_provides') or card.get('provides') or ()
+    return {str(item).strip().lower() for item in _tuple(values) if str(item).strip()}
+
+
 def _mentions_tokens(skill) -> set[str]:
     """Tokens from mentions (derived from description text). NEVER provides."""
     tokens = {str(item).strip().lower() for item in _tuple(_field(skill, 'mentions', ()))}
@@ -225,7 +233,7 @@ class ConsensusFilter:
         marker_overlap = bool(action_overlap)
 
         caps = {str(cap).strip().lower() for cap in _tuple(step_cap) if str(cap).strip()}
-        cap_provided = bool(caps & _provides_tokens(skill_record))
+        cap_provided = bool(caps & (_provides_tokens(skill_record) | _card_provides_tokens(skill_card)))
         mention_match = bool(caps & _mentions_tokens(skill_record))
 
         card = skill_card if isinstance(skill_card, dict) else None
