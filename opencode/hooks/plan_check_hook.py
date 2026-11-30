@@ -82,6 +82,38 @@ def main(argv=None):
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
         # E-Anchor Engine: detect spec_variant claims, queue async processing
         try:
+            # Wave 1: block-type classification on prompt text
+            try:
+                from scripts.block_router import classify_block
+                _bt = classify_block(prompt or "")
+                if _bt in ("numeric", "variable"):
+                    # Direct-path handler: bypass heavy L1-L3
+                    from scripts.handlers.numeric_handler import extract_numeric as _en
+                    from scripts.handlers.variable_handler import extract_variables as _ev
+                    _nc = _en(prompt)
+                    _vc = _ev(prompt)
+                    if _nc or _vc:
+                        for _d in (_nc + _vc)[:3]:
+                            print('[DOM project memory] E-Anchor data-block: %s=%s'
+                                  % (_d.get("key", _d.get("unit", "?")), _d.get("value", "?")), file=sys.stderr)
+                # Wave 1: feedback loop (C3 — always on user prompt, not deep-only)
+                _ql, _pat = (None, None)
+                try:
+                    from auto_claim import detect_feedback_in_text, feedback_loop, AdaptiveCriteria
+                    _ql, _pat = detect_feedback_in_text(prompt or "")
+                except ImportError:
+                    pass
+                if _ql:
+                    try:
+                        _crit = str(directory / "data" / "adaptive_criteria.json")
+                        _ops = feedback_loop(prompt, [], AdaptiveCriteria(), _crit)
+                        print('[DOM project memory] E-Anchor feedback: quality=%s pattern="%s" applied'
+                              % (_ql, _pat), file=sys.stderr)
+                    except Exception as _fb_err:
+                        print('eanchor_feedback: %s' % type(_fb_err).__name__, file=sys.stderr)
+            except Exception as _w1_err:
+                print('eanchor_wave1: %s' % type(_w1_err).__name__, file=sys.stderr)
+
             from scripts.eanchor_trigger import detect_spec_variant, check_duplicate
             from scripts.rga_cycles import ExecutionContract
             import base64
