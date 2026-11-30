@@ -3,7 +3,6 @@
 Run: cd <project_root> && python -m pytest hermes/tests/test_learn.py -v
 """
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -83,22 +82,36 @@ def test_learn_miss_moves_weight_down(tmp_path, monkeypatch):
     assert general is not None and float(general["weight"]) < 0.5
 
 
-def test_metrics_prefer_learned_hit_rate(tmp_path):
+def test_metrics_emit_miss_denominator(tmp_path):
+    """F-001: inject alone must no longer force queue_hit_rate to 1.0; an
+    emit_miss line lowers it, and queue_coverage stays honest (queued/injected).
+    """
     from hermes.hooks.metrics import get_computational
 
     (tmp_path / "feedback.jsonl").write_text(
-        "\n".join(
-            json.dumps(e, ensure_ascii=False)
-            for e in [
-                {"ts": "2026-11-30T10:00:00", "skill": "sqlite-migration", "action": "inject"},
-                {"ts": "2026-11-30T10:01:00", "skill": "sqlite-migration", "action": "hit"},
-                {"ts": "2026-11-30T10:02:00", "skill": "pubchem-database", "action": "miss"},
-            ]
-        ),
+        "\n".join(json.dumps(e, ensure_ascii=False) for e in [
+            {"ts": "2026-11-30T10:00:00", "skill": "sqlite-migration", "action": "inject"},
+            {"ts": "2026-11-30T10:01:00", "skill": "emit_miss:sqlite", "action": "inject_miss"},
+            {"ts": "2026-11-30T10:02:00", "skill": "sqlite-migration", "action": "hit"},
+        ]),
         encoding="utf-8",
     )
     result = get_computational(tmp_path)
-    assert result["queue_hit_rate"] == 1 / 2
+    assert result["queue_hit_rate"] == 1 / 2, "emit_miss must lower coverage below 1.0"
+    assert result["queue_coverage"] == 1.0, "coverage (queued/injected) stays honest"
+    assert result["emit_miss_events"] == 1
+
+
+def test_metrics_no_miss_reads_none(tmp_path):
+    from hermes.hooks.metrics import get_computational
+
+    (tmp_path / "feedback.jsonl").write_text(
+        json.dumps({"ts": "2026-11-30T10:00:00", "skill": "sqlite-migration", "action": "inject"},
+                   ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    result = get_computational(tmp_path)
+    assert result["queue_hit_rate"] == 1.0 and result["emit_miss_events"] == 0
 
 
 def test_feedback_query_hides_learner_lines(tmp_path, monkeypatch):
@@ -131,10 +144,16 @@ def test_learner_never_raises_from_record(monkeypatch):
 
     entry = fb.record("dom-memory", "inject", session_id="s-safe", message="ok")
     assert isinstance(entry, dict) and entry["action"] == "inject"
-    # a broken GroupSelector must not escape record()
+
     def boom(*args, **kwargs):
         raise RuntimeError("must not escape")
 
     monkeypatch.setattr(fb, "_learn_from_event", boom, raising=False)
     second = fb.record("sqlite-migration", "load", session_id="s-safe")
     assert isinstance(second, dict)
+
+
+def test_phase_unknown_constant():
+    from hermes.hooks.metrics import PHASE_UNKNOWN
+
+    assert PHASE_UNKNOWN == "unknown"

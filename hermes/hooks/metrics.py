@@ -117,6 +117,19 @@ def _phase_counts(events: list[dict[str, Any]]) -> tuple[int, int]:
     return unknown, len(events)
 
 
+def _emit_miss_counts(events: list[dict]) -> tuple[int, int]:
+    """(missing_events, distinct_missing): F-001 journal denominator.
+
+    emit_miss events are written by the gate router when a declared cap was not
+    covered by the queue (queue empty -> per-cap + queue_empty marker; queue
+    non-empty -> per-cap).  They are the only truthful "missed emit" signal:
+    inject events exist only for queue members by construction.
+    """
+    missing = [str(e.get("skill") or "").strip() for e in events
+               if e.get("action") == "inject_miss" and str(e.get("skill") or "").strip()]
+    return len(missing), len(set(missing))
+
+
 def _skills_reduction(events: list[dict[str, Any]]) -> float | None:
     """queued distinct skills / distinct injected skills — how much the router
     shrank the corpus to the queue. None while nothing has been injected.
@@ -160,15 +173,22 @@ def get_computational(directory: Path | None = None,
     joined = list(events) if events is not None else _feedback_events(directory) + _snapshot_events(directory)
     idle, emit = _tau_counts(joined)
     queued, inject_distinct = _queue_counts(joined)
+    misses, miss_distinct = _emit_miss_counts(joined)
     learned_hits, learned_misses = _learned_counts(joined)
     unknown, classified = _phase_counts(joined)
     hit_rate = _ratio(learned_hits, learned_hits + learned_misses)
+    if queued + miss_distinct > 0:
+        coverage_with_misses = _ratio(queued, queued + miss_distinct)
+    else:
+        coverage_with_misses = None
     return {
         "tau_gate_efficiency": _ratio(idle, idle + emit),
         "tau_gate_idle": idle,
         "tau_gate_emit": emit,
         "skills_reduction_pct": _skills_reduction(joined),
-        "queue_hit_rate": hit_rate if hit_rate is not None else _ratio(queued, inject_distinct),
+        "queue_coverage": _ratio(queued, inject_distinct) if inject_distinct else None,
+        "queue_hit_rate": coverage_with_misses,
+        "emit_miss_events": misses,
         "phase_unknown_rate": _ratio(unknown, classified) if classified else None,
         "avg_hook_duration_ms": _avg_hook_ms(joined),
     }

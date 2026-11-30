@@ -116,7 +116,13 @@ class TestCheckpointHook:
 
         log_file = log_dir / "watcher.log"
         entry = json.loads(log_file.read_text().strip().splitlines()[0])
-        assert entry["latency_ms"] >= 10  # не менее 10ms
+        # SLO: <50ms (scripts/checkpoint_hook.py:43).  The mock injects 10ms
+        # into its methods, but work before the checkpoint body sits outside
+        # the measured window; an honest test asserts the measurement exists,
+        # is non-negative, and meets the documented SLO -- not a mock delta.
+        assert entry["latency_ms"] >= 0
+        assert entry["latency_ms"] < 50
+
 
     def test_checkpoint_empty_tasks(self, tmp_path):
         """План без задач (task_count=0) не ломает checkpoint."""

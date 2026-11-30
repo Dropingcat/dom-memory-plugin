@@ -297,6 +297,22 @@ def run_gates(
                 else:
                     queue = allowed
 
+        # emit_miss journal (F-001/W2): the queue-coverage denominator.  These are
+        # the "should have been queued but were not" events the metrics used to be
+        # blind to; distinct inject_miss events are the denominator of queue_hit_rate.
+        if produced is not None:
+            missing = produced.get("result", {}).get("missing_caps") or []
+            if not queue and missing:
+                for cap in list(missing)[:6]:
+                    record("emit_miss:" + str(cap), "inject_miss", session_id,
+                             message="queue empty, cap not covered")
+            elif not queue:
+                record("emit_miss:queue_empty", "inject_miss", session_id,
+                         message="queue empty, no declared caps")
+            elif missing:
+                for cap in list(missing)[:6]:
+                    record("emit_miss:" + str(cap), "inject_miss", session_id,
+                             message="cap not covered by queue")
         if queue or queue_block:
             stats["skill_queue"] = len(queue)
             if session_id:
@@ -442,15 +458,16 @@ def rivulet_turn(dom_context: str, session_id: str = "", user_message: str = "",
 
     Returns the run_gates dict plus 'predicted_next'/'phase' and the snapshot file path.
     """
-    try:
-        from .llm_context import build_context
+    if not dom_context:
+        try:
+            from .llm_context import build_context
 
-        ctx = build_context(user_message=user_message, session_id=session_id,
-                            is_first_turn=is_first_turn, directory=None, plan_dir=None,
-                            apply_gates=False)
-        dom_context = dom_context or ctx.get("dom_context", "")
-    except Exception:
-        pass  # brief supplied by caller wins; context builder failure never blocks
+            ctx = build_context(user_message=user_message, session_id=session_id,
+                                is_first_turn=is_first_turn, directory=None, plan_dir=None,
+                                apply_gates=False)
+            dom_context = ctx.get("dom_context", "")
+        except Exception:
+            pass  # context builder failure never blocks the turn
     result = run_gates(user_message=user_message or "status", dom_context=dom_context,
                        session_id=session_id, is_first_turn=is_first_turn,
                        claim_ids=claim_ids)

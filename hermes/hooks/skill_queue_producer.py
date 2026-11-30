@@ -115,7 +115,7 @@ def _context_from_brief(text: str) -> str:
     return ' '.join(values)[:600]
 
 
-def _fallback_next_from_brief(text: str, current_id: str) -> list[dict[str, Any]]:
+def _fallback_next_from_brief(text: str, current_id: str) -> tuple[str, list[dict[str, Any]]]:
     """Rows are absent (a leaf plan with no ДАЛЕЕ rows): leave the prefetch
     window empty only when there is no context at all.  Order: variant rows
     (``A: path -- title``), then ONE context-derived step (promptizer clauses
@@ -148,9 +148,19 @@ def _fallback_next_from_brief(text: str, current_id: str) -> list[dict[str, Any]
                      'cap': [], 'context': _context_from_brief(text),
                      'plan_version': _plan_version(text), 'status': status or 'above'})
         if len(rows) >= _MAX_PREFETCH:
-            return rows
+            return 'level3_hit', rows
     if lineage:
-        return rows  # every ancestor closed -> honest empty window, root finished
+        return 'level3_all_closed', rows  # every ancestor closed: root plan finished
+    if not lineage:
+        # level 3 was silently UNAVAILABLE (no lineage rows in the brief) - not
+        # the same outcome as 'checked and closed'; log so the empty window is
+        # diagnosable instead of a silent [] (E22 F-002).
+        import sys
+        print('[skill_queue_producer] level3_skipped_no_lineage: brief has no 4-space lineage rows; '
+              'falling to level 4 (context-derived) or []', file=sys.stderr)
+        status = 'level3_skipped_no_lineage'
+    else:
+        status = 'level3_all_closed'
     context = _context_from_brief(text)
     if context and current_id:
         direction = ' '.join(context.split())[:180]
@@ -158,7 +168,7 @@ def _fallback_next_from_brief(text: str, current_id: str) -> list[dict[str, Any]
             rows.append({'step_id': '%s.next' % current_id, 'title': direction,
                          'cap': [], 'context': context, 'plan_version': _plan_version(text),
                          'status': 'derived'})
-    return rows
+    return status, rows
 
 
 def _lineage_rows(text: str, current_id: str) -> list[tuple[str, str, str, str]]:
@@ -226,7 +236,12 @@ def next_steps_from_brief(text: str, max_steps: int = _MAX_PREFETCH) -> list[dic
             'status': status,
         })
     if not rows:
-        rows = _fallback_next_from_brief(text, current_id)[:_MAX_PREFETCH]
+        level3_status, rows = _fallback_next_from_brief(text, current_id)
+        rows = rows[:_MAX_PREFETCH]
+        if level3_status == 'level3_skipped_no_lineage':
+            import logging
+            logging.getLogger('hermes.skill_queue_producer').warning(
+                'brief for step %s has no lineage rows: level-3 tree ascent was not evaluated', current_id)
     return rows
 
 
