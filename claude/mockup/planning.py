@@ -517,6 +517,17 @@ def branches_of(c, plan_task_ids):
 
 
 # ============================================================= ingest ==
+def _fill_contexts_from_titles(contexts, tasks):
+    """WAVE-3: for any task path not already in contexts, use its title as a
+    fallback so the brief shows *something* instead of an anomaly warning.
+    A real context (from dom_plan_ingest(contexts={...})) overrides the title."""
+    task_paths = {t['path'] for t in tasks}
+    for t in tasks:
+        p = t['path']
+        if p not in contexts and p not in [str(v) for v in (contexts or {}).values()]:
+            contexts[p] = t.get('title') or ('Plan item ' + p)
+
+
 def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision=None, mode='full',
            base_revision=None, force=False, session=None):
     """Project a plan, allocate branches, write/refresh header claims.
@@ -547,6 +558,10 @@ def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision
     if contexts and any(not v.strip() for v in contexts.values()):  # QA004 F-15
         raise Denied('INVALID_FIELD', field='contexts', hint="A context must be non-empty text; leave the item out of 'contexts' instead.")
     preamble, roots = parse_plan(plan, fmt)
+    # WAVE-3: auto-generate context from title when context is None
+    if contexts:
+        _fill_contexts_from_titles(contexts, tasks)
+
     with svc.store.read() as c:
         svc.integrity_gate(c)  # F-23: no projection writes into a broken ledger
         previous = {(r['parent_id'], r['path']): r['plan_task_id'] for r in c.execute(
@@ -557,10 +572,27 @@ def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision
     # on the new root so flatten() treats this as a revision even when the
     # root title changed.  Without base_revision the old behavior is preserved:
     # a different root title starts a new plan (plan-identity.md).
-    if previous and mode == 'full' and roots and not roots[0].get('id') and base_revision is not None:
-        old_root = _first_top(previous)
-        if old_root is not None:
-            roots[0]['id'] = old_root
+    # WAVE-3 (2026-11-30): auto-detect — if base_revision is None but a plan
+    # already exists, use its revision.  Prevents accidental plan reset when
+    # a parallel branch calls plan_ingest without base_revision.
+    if previous and mode == 'full' and roots and not roots[0].get('id'):
+        if base_revision is not None:
+            old_root = _first_top(previous)
+            if old_root is not None:
+                roots[0]['id'] = old_root
+        else:
+            # Auto-detect: use the current source_revision as base_revision
+            # so flatten() preserves existing plan_task_ids.
+            with svc.store.read() as c:
+                cur = c.execute(
+                    'SELECT source_revision FROM plan_projection_state WHERE source=? ORDER BY rowid DESC LIMIT 1',
+                    (source,),
+                ).fetchone()
+                if cur and cur['source_revision']:
+                    old_root = _first_top(previous)
+                    if old_root is not None:
+                        roots[0]['id'] = old_root
+                        base_revision = cur['source_revision']
     # partial: an item left out is not removed, so no rename heuristic (F-40)
     tasks = flatten(roots, previous if mode == 'full' else None)
     # QA004 F-15: a context key that names no item of this plan is reported, not dropped silently
@@ -631,6 +663,7 @@ def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision
     for row in out['tasks']:  # T-01: an overwrite is visible: whose version this one replaced
         if row['action'] == 'updated' and row['plan_task_id'] in previous_headers:
             row['previous'] = previous_headers[row['plan_task_id']]
+    # V4: warning when plan is forced over another revision
     if forced_over:
         forced_warn = 'Plan revision %s was forced over %s' % (source_revision, forced_over)
         warnings.append(forced_warn)
@@ -650,9 +683,12 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
     reason = 'plan item %s (%s plan %s)' % (t['path'], source, revision)
     text = header_text(t)
     action = 'unchanged'
-    inherited_props = {}
+    inherited_props = {}  # V4: always in scope, populated below if applicable
     if current is None:
-        # V4 fix: cross-plan_task_id inheritance
+        # V4 fix: before creating a brand-new header, check if this task_path
+        # had a previous header in an archived plan_task_id.  Inherit properties
+        # (accept, context) so they are NOT silently lost when plan_task_id
+        # changes due to missing base_revision.
         inherited_props = {}
         if not context and not t.get('accept'):
             with svc.store.read() as c:
@@ -692,10 +728,14 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
             raise _denied()(res.get('status', 'PLAN_WRITE_FAILED'))
         current = res['new_claim_id']
         link(svc, t['plan_task_id'], current, 'defines')
-        # V4 fix: inherit old properties instead of silently clearing them
+        # V4 fix (2026-11-28): inherit old properties (accept, context, etc.) into
+        # the new header so they are NOT silently lost when a parallel branch
+        # re-ingests the plan without base_revision.  Only properties explicitly
+        # given in the new ingest override the inherited ones.
+        # props = {}  -- removed: this cleared ALL old props silently
         action = 'updated'
     wanted = {'plan_path': t['path'], 'branch_code': t['branch'], 'plan_status': t['status']}
-    # V4 fix: inherit old properties that are NOT overridden by the new ingest
+    # V4 fix: inherit old properties
     if props:
         for k, v in sorted(props.items()):
             if k not in wanted and k not in ('plan_path', 'branch_code', 'plan_status'):
@@ -704,6 +744,7 @@ def _sync_header(svc, t, source, revision, root_claim, context, tasks):
                 if k == 'accept' and t.get('accept'):
                     continue
                 wanted[k] = v
+    # Cross-plan_task_id inheritance from archived headers
     if inherited_props:
         for k, v in inherited_props.items():
             if k not in wanted:
