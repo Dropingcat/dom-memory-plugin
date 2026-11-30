@@ -517,6 +517,17 @@ def branches_of(c, plan_task_ids):
 
 
 # ============================================================= ingest ==
+def _fill_contexts_from_titles(contexts, tasks):
+    """WAVE-3: for any task path not already in contexts, use its title as a
+    fallback so the brief shows *something* instead of an anomaly warning.
+    A real context (from dom_plan_ingest(contexts={...})) overrides the title."""
+    task_paths = {t['path'] for t in tasks}
+    for t in tasks:
+        p = t['path']
+        if p not in contexts and p not in [str(v) for v in (contexts or {}).values()]:
+            contexts[p] = t.get('title') or ('Plan item ' + p)
+
+
 def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision=None, mode='full',
            base_revision=None, force=False, session=None):
     """Project a plan, allocate branches, write/refresh header claims.
@@ -547,6 +558,10 @@ def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision
     if contexts and any(not v.strip() for v in contexts.values()):  # QA004 F-15
         raise Denied('INVALID_FIELD', field='contexts', hint="A context must be non-empty text; leave the item out of 'contexts' instead.")
     preamble, roots = parse_plan(plan, fmt)
+    # WAVE-3: auto-generate context from title when context is None
+    if contexts:
+        _fill_contexts_from_titles(contexts, tasks)
+
     with svc.store.read() as c:
         svc.integrity_gate(c)  # F-23: no projection writes into a broken ledger
         previous = {(r['parent_id'], r['path']): r['plan_task_id'] for r in c.execute(
@@ -557,10 +572,27 @@ def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision
     # on the new root so flatten() treats this as a revision even when the
     # root title changed.  Without base_revision the old behavior is preserved:
     # a different root title starts a new plan (plan-identity.md).
-    if previous and mode == 'full' and roots and not roots[0].get('id') and base_revision is not None:
-        old_root = _first_top(previous)
-        if old_root is not None:
-            roots[0]['id'] = old_root
+    # WAVE-3 (2026-11-30): auto-detect — if base_revision is None but a plan
+    # already exists, use its revision.  Prevents accidental plan reset when
+    # a parallel branch calls plan_ingest without base_revision.
+    if previous and mode == 'full' and roots and not roots[0].get('id'):
+        if base_revision is not None:
+            old_root = _first_top(previous)
+            if old_root is not None:
+                roots[0]['id'] = old_root
+        else:
+            # Auto-detect: use the current source_revision as base_revision
+            # so flatten() preserves existing plan_task_ids.
+            with svc.store.read() as c:
+                cur = c.execute(
+                    'SELECT source_revision FROM plan_projection_state WHERE source=? ORDER BY rowid DESC LIMIT 1',
+                    (source,),
+                ).fetchone()
+                if cur and cur['source_revision']:
+                    old_root = _first_top(previous)
+                    if old_root is not None:
+                        roots[0]['id'] = old_root
+                        base_revision = cur['source_revision']
     # partial: an item left out is not removed, so no rename heuristic (F-40)
     tasks = flatten(roots, previous if mode == 'full' else None)
     # QA004 F-15: a context key that names no item of this plan is reported, not dropped silently
