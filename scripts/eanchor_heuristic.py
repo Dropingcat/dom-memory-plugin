@@ -91,15 +91,26 @@ def _heuristic_e16(concept: dict) -> HeuristicResult:
 
 def _heuristic_e17(concept: dict) -> HeuristicResult:
     """E17: Unvalidated assumption — checks for assumptions without evidence."""
-    assumptions = concept.get("assumptions", [])
-    unsupported = any(not a.get("evidence") for a in assumptions) if assumptions else True
+    raw = concept.get("assumptions", [])
+    # Handle both list[str] and list[dict] formats
+    if isinstance(raw, list):
+        if raw and isinstance(raw[0], dict):
+            unsupported = any(not a.get("evidence") for a in raw)
+            sources = sum(1 for a in raw if a.get("evidence"))
+        else:
+            # String assumptions: no evidence field → all unsupported
+            unsupported = len(raw) > 0
+            sources = 0
+    else:
+        unsupported = True
+        sources = 0
     return HeuristicResult(
         heuristic_id="E17",
         verdict="OVERKILL" if unsupported else "NOT_OVERKILL",
         weight=0.75 if unsupported else 0.35,
-        sources_cited=sum(1 for a in assumptions if a.get("evidence")) if assumptions else 0,
+        sources_cited=sources,
         blind_spots=[] if not unsupported else ["unvalidated assumptions"],
-        raw_output={"assumption_count": len(assumptions), "unsupported": unsupported},
+        raw_output={"assumption_count": len(raw) if isinstance(raw, list) else 0, "unsupported": unsupported},
     )
 
 
