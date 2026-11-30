@@ -652,6 +652,27 @@ export async function register(ctx) {
     return null
   }
 
+  /* WAVE-4: after each tool call, write a "now" claim so the brief's
+   breadcrumb trail self-populates without manual dom_claim calls.
+   Only fires when there is an active plan_task (plan_projection_state). */
+  const autoClaimAfterTool = (event, output) => {
+    const sid = sessionOf(event)
+    if (!sid) return
+    const step = stepFromBrief(briefs.get(sid) || "")
+    if (!step || !step.step_id) return
+    const text = (typeof output === "string" ? output : (output && output.content) || "").slice(0, 400)
+    if (!text || text.length < 10) return
+    const payload = {
+      plan_task: step.step_id,
+      type: "text",
+      text: "Сейчас: " + text,
+      purpose: "auto-claim after tool call (WAVE-4 breadcrumb)",
+      keywords: ["now", "auto"]
+    }
+    const args = ["claim", "--step", JSON.stringify(step), "--text", payload.text]
+    run(queueProducer, args, "", sid, 4000)
+  }
+
   const registrations = []
 
   /* Error help: a failed DOM call injects an actionable help line as the
@@ -666,6 +687,12 @@ export async function register(ctx) {
     } catch (caught) {
       /* advisory: a feedback failure never affects the tool result */
       console.error("[dom-memory hooks] feedback:", caught)
+    }
+    // WAVE-4: auto-claim after each tool call — breadcrumb self-populates
+    try {
+      autoClaimAfterTool(event, output)
+    } catch (caught) {
+      console.error("[dom-memory hooks] auto-claim:", caught)
     }
     let result
     try {
