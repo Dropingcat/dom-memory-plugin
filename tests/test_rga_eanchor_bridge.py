@@ -34,8 +34,11 @@ class TestBridge:
             assert step_key in result["steps"], f"Missing {step_key}"
 
     def test_main_cli_no_args(self):
-        # main([]) should print help and return non-zero
-        rc = main([])
+        # main([]) should print help or exit non-zero
+        try:
+            rc = main([])
+        except SystemExit as e:
+            rc = e.code
         assert rc != 0
 
     def test_bridge_full_mode_if_available(self):
