@@ -120,8 +120,7 @@
 - [ ] E2E: assertion → граф → metrics → decision
 
 ```
-Статус:    NEXT
-План:      v0.4.0
+Статус:    DONE (commit 951f8aa, 303 теста)
 Зависит:   v0.3.3 (RGA + E-Anchor)
 ```
 
