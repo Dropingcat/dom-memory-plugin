@@ -30,7 +30,9 @@ else:  # direct import from opencode/ on sys.path
     import skill_markers as _skill_markers  # type: ignore
 
 GROUP_WEIGHTS_SCHEMA = 1
-PRIOR_WEIGHT = 0.5
+PRIOR_WEIGHT = 0.5         # legacy neutral prior (file-loaded groups that carry no start flag)
+NEW_GROUP_WEIGHT = 0.1     # F-005: groups without a prior start low, decay floor below
+WEIGHT_FLOOR = 0.05        # F-005: decay-only trajectory never sinks under this
 EXPLORATION_RATE = 0.1
 EXPLORATION_MIN_WEIGHT = 0.1
 TOP_GROUPS = 3
@@ -53,7 +55,7 @@ class GroupWeights:
     """Per-group weights learned from outcomes."""
 
     group: str
-    weight: float = PRIOR_WEIGHT   # 0.0-1.0, initialized to prior
+    weight: float = NEW_GROUP_WEIGHT   # 0.0-1.0, new groups start at 0.1 (F-005)
     hit_count: int = 0
     miss_count: int = 0
     last_updated: str = ''         # ISO timestamp
@@ -213,6 +215,7 @@ class GroupSelector:
         current = self._group_weight(name)
         target = 1.0 if hit else 0.0
         weight = _clamp(round(WEIGHT_DECAY * current.weight + LEARNING_RATE * target, 6))
+        weight = max(WEIGHT_FLOOR, weight)  # F-005: decay-only floor 0.05
         self._weights[name] = replace(
             current,
             weight=weight,

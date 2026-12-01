@@ -39,7 +39,10 @@ def test_learn_hit_moves_weight_above_prior(tmp_path, monkeypatch):
     payload = json.loads(w_file.read_text(encoding="utf-8"))
     database = (payload.get("weights") or {}).get("databases") or (payload.get("weights") or {}).get("database")
     assert database is not None, "databases group weight should exist"
-    assert float(database["weight"]) > 0.5, "hit should move the weight above the prior"
+    w_after_hit = float(database["weight"])
+    assert w_after_hit > 0.1 and w_after_hit < 0.5, "hit should lift the 0.1 new-group start"
+    import math
+    assert math.isclose(w_after_hit, 0.118, abs_tol=1e-9), "98*0.1 + 0.02*1 = 0.118 from a fresh group"
 
 
 def test_learn_cross_process_scan_from_log(tmp_path, monkeypatch):
@@ -63,7 +66,8 @@ def test_learn_cross_process_scan_from_log(tmp_path, monkeypatch):
 
     payload = json.loads(w_file.read_text(encoding="utf-8"))
     database = (payload.get("weights") or {}).get("databases")
-    assert database is not None and float(database["weight"]) > 0.5
+    assert database is not None and float(database["weight"]) > 0.1, (
+        "cross-process hit must lift the 0.1 new-group start (detector: journal scan)")
 
 
 def test_learn_miss_moves_weight_down(tmp_path, monkeypatch):
@@ -157,3 +161,44 @@ def test_phase_unknown_constant():
     from hermes.hooks.metrics import PHASE_UNKNOWN
 
     assert PHASE_UNKNOWN == "unknown"
+
+
+def test_f005_new_group_starts_low_and_floor(tmp_path, monkeypatch):
+    """F-005: brand-new groups start at 0.1 (not the legacy 0.5 prior) and a
+    20-miss decay-only trajectory lands below 0.2 without dropping under 0.05."""
+    from hermes.engine.skill_group import GroupSelector
+
+    w_file = tmp_path / "group_weights.json"
+    monkeypatch.setenv("HERMES_GROUP_WEIGHTS", str(w_file))
+    sel = GroupSelector(("databases", "general"), weights_path=w_file)
+    sel.record_outcome("databases", "sqlite-migration", hit=False)
+    w_first = sel.weight_for("databases")
+    assert 0.09 <= w_first <= 0.11, f"new group start should be 0.1, got {w_first}"
+
+    for _ in range(19):
+        sel.record_outcome("databases", "sqlite-migration", hit=False)
+    w20 = sel.weight_for("databases")
+    assert w20 < 0.2, f"20 misses must pull the weight under 0.2 (got {w20})"
+    assert w20 >= 0.05, f"decay-only floor 0.05 violated (got {w20})"
+
+    # a single hit lifts the floor-bound weight back up
+    sel.record_outcome("databases", "sqlite-migration", hit=True)
+    assert sel.weight_for("databases") > w20
+
+    # miss-only 60 rounds still never sinks under the floor
+    sel4 = GroupSelector(("general",), weights_path=w_file)
+    for _ in range(60):
+        sel4.record_outcome("general", "ghost-skill", hit=False)
+    assert sel4.weight_for("general") >= 0.05
+
+
+def test_f005_weights_persist_env_path(tmp_path, monkeypatch):
+    from hermes.engine.skill_group import GroupSelector
+
+    w_file = tmp_path / "group_weights.json"
+    monkeypatch.setenv("HERMES_GROUP_WEIGHTS", str(w_file))
+    sel = GroupSelector(("novelty",), weights_path=w_file)
+    sel.record_outcome("novelty", "some-skill", hit=False)
+    assert w_file.is_file(), "env-resolved weights path is written on first outcome"
+    payload = json.loads(w_file.read_text(encoding="utf-8"))
+    assert float((payload.get("weights") or {}).get("novelty", {}).get("weight", 1.0)) < 0.12

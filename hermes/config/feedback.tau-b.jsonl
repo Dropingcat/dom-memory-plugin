@@ -2,3 +2,5 @@
 {"ts": "2026-12-01T04:42:19", "skill": "skill_queue", "action": "inject", "session_id": "tau-b", "duration_ms": 0.0, "message": "queue built: 1 item(s)", "principal": "agent"}
 {"ts": "2026-12-01T04:43:24", "skill": "sqlite-migration", "action": "inject", "session_id": "tau-b", "duration_ms": 0.0, "message": "", "principal": "agent"}
 {"ts": "2026-12-01T04:43:24", "skill": "skill_queue", "action": "inject", "session_id": "tau-b", "duration_ms": 0.0, "message": "queue built: 1 item(s)", "principal": "agent"}
+{"ts": "2026-12-01T16:57:44", "skill": "sqlite-migration", "action": "inject", "session_id": "tau-b", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T16:57:44", "skill": "skill_queue", "action": "inject", "session_id": "tau-b", "duration_ms": 0.0, "message": "queue built: 1 item(s)", "principal": "agent"}
