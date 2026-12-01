@@ -1,11 +1,11 @@
-"""G5 VERSION triple: root, hermes/, opencode/ VERSION files must be one source.
+﻿"""G5 VERSION triple: root, hermes/, opencode/ VERSION files must be one source.
 
 Run: cd <project_root> && python -m pytest hermes/tests/test_version_triple.py -v
 """
 import re
 from pathlib import Path
 
-_PROJECT = Path(__file__).resolve().parents[3]
+_PROJECT = Path(__file__).resolve().parents[2]
 
 VERSION_PATHS = [
     _PROJECT / "VERSION",
