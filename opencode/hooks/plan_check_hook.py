@@ -158,6 +158,35 @@ def main(argv=None):
             except Exception as _w1_err:
                 print('eanchor_wave1: %s' % type(_w1_err).__name__, file=sys.stderr)
 
+            # H1: prompt section compressor — compress hook's own DOM context output
+            # (the ~400 tok plan-state injection that goes into agent context each prompt)
+            try:
+                from scripts.prompt_compressor import compress_prompt, split_prompt, SECTION_ROUTES
+                _prompt_sections = split_prompt(prompt or "")
+                if _prompt_sections:
+                    _cache_path = directory / "data" / "prompt_cache.json"
+                    _cache = {}
+                    if _cache_path.exists():
+                        try:
+                            _cache = json.loads(_cache_path.read_text(encoding="utf-8"))
+                        except (json.JSONDecodeError, OSError):
+                            _cache = {}
+                    _report = compress_prompt(prompt, _cache)
+                    # Persist updated cache (DROP_IF_CACHED hashes)
+                    if _report.get("cache_updates"):
+                        _cache.update(_report["cache_updates"])
+                        _cache_path.parent.mkdir(parents=True, exist_ok=True)
+                        _cache_path.write_text(json.dumps(_cache, ensure_ascii=False), encoding="utf-8")
+                    # Log savings (visible in agent context as compression proof)
+                    if _report["tokens_saved"] > 0:
+                        print('[DOM project memory] prompt-compressor: %d sections, %d tokens saved (%s), '
+                              'actions=%s'
+                              % (len(_report["sections"]), _report["tokens_saved"], _report["savings_pct"],
+                                 {s["name"]: s["action"] for s in _report["sections"][:4]}),
+                              file=sys.stderr)
+            except Exception as _pc_err:
+                print('prompt_compressor: %s' % type(_pc_err).__name__, file=sys.stderr)
+
             from scripts.eanchor_trigger import detect_spec_variant, check_duplicate
             from scripts.rga_cycles import ExecutionContract
             import base64
