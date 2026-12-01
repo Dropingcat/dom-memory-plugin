@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 import re
 import sqlite3
 import sys
@@ -243,6 +244,7 @@ def run_gates(
     perm_enforce = bool(perm_cfg.get("enforce", False))
 
     stats: dict[str, int] = {"tau_dedup": 0, "l7_warn": 0, "perm_deny": 0, "skill_queue": 0}
+    turn_started = time.monotonic()
     warnings: list[str] = []
 
     # 1. Produce the step/queue once; its fingerprint is the tau identity.
@@ -323,6 +325,7 @@ def run_gates(
                 "inject",
                 session_id,
                 message="queue built: %d item(s)" % len(queue),
+                duration_ms=round((time.monotonic() - turn_started) * 1000, 1),
             )
 
     # 4. L7 gate (advisory unless the database probe proves a miss).
