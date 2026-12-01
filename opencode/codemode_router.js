@@ -8,6 +8,10 @@
 
 const CODE_MODE_ORIGINS = ["core/codemode", "core/codemode,core/mcp-guidance,core/skill-guidance,core/date,core/environment"]
 const CODE_MODE_PREFIX = "# Code Mode"
+// WAVE-1b: Orchestrator role block (18K static). Origin may be "core/model" or
+// start with "You are the **Code Orchestrator**". Compress to role essence when
+// CAP doesn't include "orchestrator"/"factory".
+const ORCHESTRATOR_PREFIX = "You are the **Code Orchestrator**"
 
 /** Extract tool names + 1-line descriptions from the full Code Mode block. */
 function compressCodeMode(fullText) {
@@ -35,6 +39,23 @@ function compressCodeMode(fullText) {
   return header + toolList + tail
 }
 
+/** WAVE-1b: compress the 18K Orchestrator role block to ~2K essence. */
+function compressOrchestrator(fullText) {
+  if (!fullText || fullText.includes("orchestrator-compressed")) return fullText
+  // Extract role-defining sentences: factory, workers, review, quality, dispatch
+  const lines = fullText.split("\n")
+  const keepers = []
+  const keywords = ["factory", "worker", "review", "quality", "dispatch", "orchestrat", "module", "distribute", "control"]
+  for (const line of lines) {
+    const lower = line.toLowerCase()
+    if (keywords.some((k) => lower.includes(k)) && line.trim().length > 20) {
+      keepers.push(line.trim().slice(0, 200))
+    }
+  }
+  if (keepers.length === 0) return "# Orchestrator role (compressed)\n" + fullText.slice(0, 1500)
+  return "# Orchestrator role (compressed — full when CAP=orchestrator) [orchestrator-compressed]\n" + keepers.slice(0, 15).join("\n") + "\n... (full role when CAP includes orchestrator)"
+}
+
 /** Apply Code Mode routing to event.system in the context hook.
  *  Call AFTER the brief has been pushed (event.system already has DOM block).
  *  Returns { compressed: boolean, savedChars: number } for observability.
@@ -49,28 +70,39 @@ function routeCodeModeBlock(eventSystem, stepCaps) {
   for (let i = 0; i < eventSystem.length; i++) {
     const block = eventSystem[i]
     if (!block || typeof block.text !== "string") continue
+    const origin = String(block.origin || "")
+    const text = block.text
+    // --- Code Mode block ---
     const isCodeMode =
-      CODE_MODE_ORIGINS.includes(block.origin || "") ||
-      block.text.startsWith(CODE_MODE_PREFIX) ||
-      (block.origin && String(block.origin).includes("codemode"))
-    if (!isCodeMode) continue
-    if (needsFull) {
-      // Restore full catalog if previously compressed (check marker)
-      if (block.text.includes("compressed")) {
-        // Full text was replaced; we don't have the original in memory.
-        // Re-fetch from host cache not possible — leave as-is with marker.
-        // Full catalog comes back on next host restart.
-      }
-      continue  // keep full block
+      CODE_MODE_ORIGINS.some((o) => origin.includes(o.replace("core/", ""))) ||
+      text.startsWith(CODE_MODE_PREFIX) ||
+      origin.includes("codemode")
+    if (isCodeMode) {
+      if (needsFull) { continue }  // keep full catalog
+      const originalLen = text.length
+      block.text = compressCodeMode(text)
+      savedChars += originalLen - block.text.length
+      compressed = true
+      block.origin = origin ? origin + ",dom-routed" : "dom-routed"
+      continue
     }
-    // Compress
-    const originalLen = block.text.length
-    block.text = compressCodeMode(block.text)
-    savedChars = originalLen - block.text.length
-    compressed = true
-    // Mark origin so we know it was routed
-    block.origin = block.origin ? block.origin + ",dom-routed" : "dom-routed"
-    break  // only compress the first Code Mode block
+    // --- Orchestrator role block (WAVE-1b) ---
+    const isOrchestrator =
+      origin.includes("core/model") ||
+      text.startsWith(ORCHESTRATOR_PREFIX) ||
+      (origin.includes("model") && text.length > 5000 && text.includes("Orchestrator"))
+    if (isOrchestrator) {
+      const needsOrch = Array.isArray(stepCaps) && stepCaps.some(
+        (c) => String(c).toLowerCase().includes("orchestrator") || String(c).toLowerCase().includes("factory")
+      )
+      if (needsOrch) { continue }  // keep full role when step needs it
+      const originalLen = text.length
+      block.text = compressOrchestrator(text)
+      savedChars += originalLen - block.text.length
+      compressed = true
+      block.origin = origin ? origin + ",dom-routed" : "dom-routed"
+      continue
+    }
   }
   return { compressed, savedChars }
 }
