@@ -87,7 +87,8 @@ def main(argv=None):
         from mockup.admission import Service
         svc = Service(directory, profile='lite', role=role, principal=principal)  # T-02
         # Rate-limit tracker: only announce each distillate source_id once per session
-        _announced_sources = getattr(plan_check_hook, '_announced_sources', set())
+        module = sys.modules.get('plan_check_hook') or sys.modules['__main__']
+        _announced_sources = getattr(module, '_announced_sources', set())
         if prompt.strip():
             try:  # П4.1/П4.4: statement capture; a failure never blocks the prompt
                 from mockup import distillate
