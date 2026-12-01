@@ -49,6 +49,7 @@ ledger: the queue is a pure function of the step, the index and the cards.
 from __future__ import annotations
 
 import argparse
+import sys
 import hashlib
 import json
 import os
@@ -273,6 +274,7 @@ def _inline_claim(step_text: str, directory: Path | None, session: str | None) -
         result = svc.claim(**claim_kwargs)
         return {"status": "ok", "claim_id": str(result.get("claim_id", ""))}
     except Exception as exc:
+        print("queue_producer _inline_claim: %s: %s" % (type(exc).__name__, str(exc)[:200]), file=sys.stderr)
         return {"status": "error", "error": "%s: %s" % (type(exc).__name__, str(exc)[:200])}
 
 
@@ -293,6 +295,7 @@ def main(argv=None) -> int:
             return 0
         text = a.text or a.step or ""
         res = _inline_claim(text, Path(a.directory).resolve() if a.directory else None, a.session)
+        print("queue_producer claim result: %s" % res.get("status", "?"), file=sys.stderr)
         emit(res)
         return 0
     

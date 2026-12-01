@@ -19,6 +19,8 @@ import hashlib
 import json
 import os
 import sys
+import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,15 +62,18 @@ def main(argv=None):
 
         # File-based announcement dedup: persists across subprocess invocations (fixes 10x distillate flood)
         announced_cache = directory / "inbox" / "announced_sources.json"
-        if announced_cache.exists():
-            try:
-                _announced_sources = set(json.loads(announced_cache.read_text(encoding="utf8")))
-            except (json.JSONDecodeError, OSError):
-                _announced_sources = set()
-        else:
-            _announced_sources = set()
-        # keep module-level for same-process dedup
-        _announced_sources |= getattr(plan_check_hook, '_announced_sources', set())
+        _announced_sources = set()  # always initialized
+        try:
+            if announced_cache.exists():
+                try:
+                    _announced_sources = set(json.loads(announced_cache.read_text(encoding="utf8")))
+                except (json.JSONDecodeError, OSError):
+                    pass  # _announced_sources stays as empty set()
+        except Exception as _dir_err:
+            print(f"plan_check_hook: announced_cache dir error: {_dir_err}", file=sys.stderr)
+
+        module = sys.modules.get('plan_check_hook') or sys.modules['__main__']
+        _announced_sources |= getattr(module, '_announced_sources', set())
 
         role = os.environ.get('DOM_ROLE') if os.environ.get('DOM_ROLE') in ('owner', 'author', 'reviewer') else 'owner'
         principal = os.environ.get('DOM_PRINCIPAL') or None  # T-02
@@ -98,7 +103,7 @@ def main(argv=None):
                     if src_id and src_id not in _announced_sources:
                         print(res['line'])
                         _announced_sources.add(src_id)
-                        plan_check_hook._announced_sources = _announced_sources
+                        module._announced_sources = _announced_sources
                         # Persist to file cache (survives subprocess restart)
                         try:
                             announced_cache.parent.mkdir(parents=True, exist_ok=True)
@@ -128,7 +133,7 @@ def main(argv=None):
                 # Wave 1: feedback loop (C3 — always on user prompt, not deep-only)
                 _ql, _pat = (None, None)
                 try:
-                    from auto_claim import detect_feedback_in_text, feedback_loop, AdaptiveCriteria
+                    from scripts.auto_claim import detect_feedback_in_text, feedback_loop, AdaptiveCriteria
                     _ql, _pat = detect_feedback_in_text(prompt or "")
                 except ImportError:
                     pass
@@ -314,4 +319,10 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:
+        import traceback
+        print(f"plan_check_hook FATAL: {type(e).__name__}: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        sys.exit(0)
