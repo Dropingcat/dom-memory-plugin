@@ -43,11 +43,27 @@ try:
 except Exception as e:
     check("T3 project_brief runs", False, str(e)[:200])
 
-# T4: new format markers
+# T4: direction contract — 4 sections, no debug layers in the prompt
 if 'text' in dir() and len(text) > 100:
-    for name, marker in [('ПАМЯТЬ','ПАМЯТЬ'),('ДАЛЕЕ ПО ПЛАНУ','ДАЛЕЕ ПО ПЛАНУ'),('ДАЛЕЕ ПЕРВЫМ ДЕЛОМ','ПЕРВЫМ ДЕЛОМ'),('CAP:','CAP:'),('КОНТРОЛЬ КОНТЕКСТА','КОНТРОЛЬ КОНТЕКСТА')]:
+    for name, marker in [
+        ('ПАМЯТЬ', 'ПАМЯТЬ ПРОЕКТА'),
+        ('ТЕКУЩАЯ ЗАДАЧА', 'ТЕКУЩАЯ ЗАДАЧА'),
+        ('CURRENT', 'CURRENT:'),
+        ('claim instruction', 'dom_claim'),
+        ('ДАЛЕЕ ПЕРВЫМ ДЕЛОМ', 'ПЕРВЫМ ДЕЛОМ'),
+    ]:
         check("T4 " + name, marker in text)
-    check("T5 brief > 500 chars", len(text) > 500)
+    for name, marker in [
+        ('no anchor ∎', '∎'),
+        ('no CAP: in prompt', 'CAP:'),
+        ('no КОНТРОЛЬ КОНТЕКСТА', 'КОНТРОЛЬ КОНТЕКСТА'),
+        ('no КАРТОЧКИ', 'КАРТОЧКИ'),
+        ('no ПУТЬ АГЕНТА', 'ПУТЬ АГЕНТА'),
+        ('no ВАРИАНТЫ', 'ВАРИАНТЫ'),
+        ('no ДАЛЕЕ ПО ПЛАНУ', 'ДАЛЕЕ ПО ПЛАНУ'),
+    ]:
+        check("T4 " + name, marker not in text)
+    check("T5 brief clean size 500..2000", 500 < len(text) <= 2000, f"len={len(text)}")
 else:
     check("T4/T5 (skipped — T3 failed)", False)
 
