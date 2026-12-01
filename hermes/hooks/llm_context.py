@@ -41,6 +41,39 @@ _BUDGET_MARKER = "\n\n[... compressed: saved %d chars ...]\n\n"
 # Per-session content digest of the last plan file this session consumed.
 _PLAN_DIGESTS: dict[str, str] = {}
 
+# 429 lever 2 (repo): per-session plan_check spawn debounce.
+_PLAN_CHECK_LAST: dict[str, float] = {}
+_PLAN_CHECK_STATS: dict[str, int] = {"run": 0, "skipped": 0}
+_PLAN_CHECK_MIN_SECONDS_ENV = "HERMES_PLAN_CHECK_MIN_SECONDS"
+
+
+def _plan_check_allowed(session_id: str) -> bool:
+    """True when the per-session window elapsed (default 10s; env override 0=off).
+    Retried 429 host turns collapse N spawned plan_check runs into 1."""
+    import time as _t
+
+    try:
+        window = float(os.environ.get(_PLAN_CHECK_MIN_SECONDS_ENV, "10") or "0")
+    except ValueError:
+        window = 10.0
+    if window <= 0:
+        _PLAN_CHECK_STATS["run"] += 1
+        return True
+    key = session_id or ""
+    now = _t.monotonic()
+    last = _PLAN_CHECK_LAST.get(key)
+    if last is None or now - last >= window:
+        _PLAN_CHECK_LAST[key] = now
+        _PLAN_CHECK_STATS["run"] += 1
+        return True
+    _PLAN_CHECK_STATS["skipped"] += 1
+    return False
+
+
+def plan_check_stats() -> dict[str, int]:
+    """{"run": n, "skipped": n} probe surface."""
+    return dict(_PLAN_CHECK_STATS)
+
 
 # ---------------------------------------------------------------------------
 # subprocess plumbing
@@ -431,6 +464,8 @@ def build_context(
 
     # 2. Duty cycle: autostart, inbox drain, brief.
     plan_check = HOOKS_DIR / "plan_check_hook.py"
+    if plan_check.exists() and not _plan_check_allowed(session_id):
+        pass  # 429 lever 2: spawn skipped inside the window (stats counted by _plan_check_allowed)
     if plan_check.exists():
         try:
             stdout, stderr = _run(

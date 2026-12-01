@@ -1,0 +1,3 @@
+{"ts": "2026-12-01T18:17:58", "skill": "sqlite-migration", "action": "inject", "session_id": "pin-after", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T18:17:58", "skill": "pubchem-database", "action": "inject", "session_id": "pin-after", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T18:17:58", "skill": "skill_queue", "action": "inject", "session_id": "pin-after", "duration_ms": 0.0, "message": "queue built: 2 item(s)", "principal": "agent"}
