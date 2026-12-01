@@ -46,6 +46,7 @@ import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createObservability, preview, sha256 } from "./observability.js"
+import { routeCodeModeBlock } from "./codemode_router.js"
 import { applyHelpGate, HELP_GATE_ENABLED } from "./gates/help_gate.js"
 import { checkReemit, computeFingerprint } from "./gates/tau_gate.js"
 
@@ -885,6 +886,17 @@ export async function register(ctx) {
       if (notes.length) {
         if (Array.isArray(event?.system)) event.system.push({ type: "text", text: injectedText })
         else console.warn("[dom-memory] context hook: event.system unavailable — notes not delivered")
+      }
+
+      // WAVE-1: route Code Mode block — compress 79K→5K when CAP doesn't need it
+      try {
+        const stepCaps = (skillQueue && skillQueue.step && skillQueue.step.cap) || []
+        const routed = routeCodeModeBlock(event?.system, stepCaps)
+        if (routed.compressed) {
+          console.log(`[dom-memory] Code Mode routed: compressed, saved ${routed.savedChars} chars`)
+        }
+      } catch (caught) {
+        console.error("[dom-memory] codemode router:", caught)  // fail-open, never blocks
       }
       const snapshot = observability.snapshot(event, { source: "dom.context", notes })
       observability.record({
