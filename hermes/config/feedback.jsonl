@@ -1,8 +1,10 @@
-{"ts": "2026-12-01T19:00:32", "skill": "dom-memory", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
-{"ts": "2026-12-01T19:00:32", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
-{"ts": "2026-12-01T19:00:32", "skill": "dom-memory", "action": "invoke", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
-{"ts": "2026-12-01T19:00:32", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
-{"ts": "2026-12-01T19:00:32", "skill": "sqlite-migration", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
-{"ts": "2026-12-01T19:00:32", "skill": "sqlite-migration", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
-{"ts": "2026-12-01T19:00:32", "skill": "sqlite-migration", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "", "principal": "agent"}
-{"ts": "2026-12-01T19:00:32", "skill": "skill_queue", "action": "inject", "session_id": "guard-smoke", "duration_ms": 16.0, "message": "queue built: 1 item(s)", "principal": "agent"}
+{"ts": "2026-12-01T19:12:40", "skill": "dom-memory", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T19:12:40", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T19:12:40", "skill": "dom-memory", "action": "invoke", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T19:12:40", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T19:12:40", "skill": "sqlite-migration", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T19:12:40", "skill": "sqlite-migration", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T19:12:40", "skill": "sqlite-migration", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T19:12:40", "skill": "skill_queue", "action": "inject", "session_id": "guard-smoke", "duration_ms": 15.0, "message": "queue built: 1 item(s)", "principal": "agent"}
+{"ts": "2026-12-01T19:14:24", "skill": "l7_gate", "action": "block", "session_id": "local-09a3f02ca2ce84345dc2e65c21165a7ff4f7eaf4be08630ab3647c9ab184c7e6", "duration_ms": 0.0, "message": "⚠ L7 gate: claim(s) 14ec8e5e-c8d9-49ef-b59f-6e72db37beec, 7f03e5d6-fb1f-40fc-a094-518ac2cbef31, 99112ed1-1a81-4d14-b646-", "principal": "agent"}
+{"ts": "2026-12-01T19:14:24", "skill": "tau_gate", "action": "skip", "session_id": "local-09a3f02ca2ce84345dc2e65c21165a7ff4f7eaf4be08630ab3647c9ab184c7e6", "duration_ms": 0.0, "message": "dedup hit, context suppressed", "principal": "agent"}

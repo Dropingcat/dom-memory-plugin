@@ -62,7 +62,7 @@ def main(argv=None):
 
         # File-based announcement dedup: persists across subprocess invocations (fixes 10x distillate flood)
         announced_cache = directory / "inbox" / "announced_sources.json"
-        _announced_sources: dict[str, set] = {}  # session_id -> set of announced source_ids
+        _announced_sources = {}
         try:
             if announced_cache.exists():
                 try:
@@ -72,7 +72,7 @@ def main(argv=None):
                     else:
                         _announced_sources = {"__global__": set(_loaded)}
                 except (json.JSONDecodeError, OSError):
-                    pass  # _announced_sources stays as empty set()
+                    pass
         except Exception as _dir_err:
             print(f"plan_check_hook: announced_cache dir error: {_dir_err}", file=sys.stderr)
 
@@ -80,9 +80,9 @@ def main(argv=None):
         _prev = getattr(module, '_announced_sources', {})
         if isinstance(_prev, dict):
             for _k, _v in _prev.items():
-                _announced_sources.setdefault(_k, set()) |= _v
+                _announced_sources[_k] = _announced_sources.get(_k, set()) | _v
         elif isinstance(_prev, set):
-            _announced_sources.setdefault(session or "__global__", set()) |= _prev
+            _announced_sources[session or "__global__"] = _announced_sources.get(session or "__global__", set()) | _prev
 
         role = os.environ.get('DOM_ROLE') if os.environ.get('DOM_ROLE') in ('owner', 'author', 'reviewer') else 'owner'
         principal = os.environ.get('DOM_PRINCIPAL') or None  # T-02
@@ -117,7 +117,9 @@ def main(argv=None):
                         # Persist to file cache (survives subprocess restart)
                         try:
                             announced_cache.parent.mkdir(parents=True, exist_ok=True)
-                            announced_cache.write_text(json.dumps(list(_announced_sources), ensure_ascii=False), encoding="utf8")
+                            # Serialize dict[str, set] -> {session_id: [source_ids]}
+                            _serializable = {k: list(v) for k, v in _announced_sources.items()}
+                            announced_cache.write_text(json.dumps(_serializable, ensure_ascii=False), encoding="utf8")
                         except OSError:
                             pass
                     elif not src_id:

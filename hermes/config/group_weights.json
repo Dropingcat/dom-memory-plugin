@@ -3,9 +3,9 @@
   "weights": {
     "databases": {
       "hit_count": 3,
-      "last_updated": "2026-12-01T19:00:32+00:00",
-      "miss_count": 72,
-      "weight": 0.134001
+      "last_updated": "2026-12-01T19:12:40+00:00",
+      "miss_count": 75,
+      "weight": 0.126121
     },
     "general": {
       "hit_count": 0,

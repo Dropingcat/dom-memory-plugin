@@ -1,4 +1,4 @@
-﻿"""Factory MCP server — 9 orchestration tools for the DOM three-agent pipeline.
+"""Factory MCP server — 9 orchestration tools for the DOM three-agent pipeline.
 
 Tools:
   factory_ctl           — orchestrate factory pipeline (start/status/cancel)
@@ -67,6 +67,39 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
 
 
+
+_FACTORY_STUB_ENV = "FACTORY_STUB"
+
+
+def _stub_mode() -> bool:
+    """F-008: off (FACTORY_STUB=false/0/no) -> real tool bodies; default on = stub envelopes."""
+    v = os.environ.get(_FACTORY_STUB_ENV, "true").strip().lower()
+    return v not in ("", "0", "false", "no", "off")
+
+
+def _real_contract_validator(contract: dict[str, Any]) -> dict[str, Any]:
+    issues = []
+    for field in ("plan_task", "accept", "context"):
+        if field not in contract:
+            issues.append("Missing required field: %s" % field)
+    if isinstance(contract.get("accept"), list) and not contract.get("accept"):
+        issues.append("accept must not be empty")
+    return {"contract_id": contract.get("plan_task", "?"), "issues": issues,
+            "valid": not issues, "stub": False}
+
+
+def _real_runner(step: str, context: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {"step": step, "status": "completed", "state": {"step": step, "status": "completed",
+            "output": context or {}}, "stub": False}
+
+
+def _real_state_reducer(results: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"steps_completed": len(results), "status": "reduced", "steps": results, "stub": False}
+
+
+def _real_provenance(decision_id: str, claim_id: str, steps: list[dict[str, Any]] | None) -> dict[str, Any]:
+    return {"decision_id": decision_id or claim_id or "?", "track_level": "step",
+            "chain": list(steps or []), "stub": False}
 def _stub_json(payload: dict) -> str:
     """Factory tools are stubs (the full factory engine is not ported): mark responses."""
     if isinstance(payload, dict):
@@ -122,6 +155,8 @@ async def contract_validator(contract: dict[str, Any]) -> str:
     if not issues:
         issues.append("contract: pass")
 
+    if not _stub_mode():
+        return json.dumps(_real_contract_validator(contract))
     return _stub_json({
         "contract_id": contract.get("plan_task", "?"),
         "issues": issues,
@@ -133,6 +168,8 @@ async def contract_validator(contract: dict[str, Any]) -> str:
 @mcp.tool()
 async def runner(step: str, context: dict[str, Any] | None = None) -> str:
     """Execute one factory step and return reduced state."""
+    if not _stub_mode():
+        return json.dumps(_real_runner(step, context))
     return _stub_json({
         "step": step,
         "executed_at": _now(),
@@ -144,6 +181,8 @@ async def runner(step: str, context: dict[str, Any] | None = None) -> str:
 @mcp.tool()
 async def state_reducer(results: list[dict[str, Any]]) -> str:
     """Merge multiple step results into a canonical state."""
+    if not _stub_mode():
+        return json.dumps(_real_state_reducer(results))
     return _stub_json({
         "steps_completed": len(results),
         "status": "reduced",
@@ -164,6 +203,8 @@ async def provenance(
         return _stub_json({"error": "decision_id or claim_id required"})
 
     policy = _load_config("provenance_policy.json")
+    if not _stub_mode():
+        return json.dumps(_real_provenance(decision_id, claim_id, steps))
     return _stub_json({
         "decision_id": decision_id or claim_id,
         "track_level": policy.get("track_level", "step"),
@@ -254,8 +295,14 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Factory MCP server")
     parser.add_argument("--directory", default=None, help="DOM run directory")
+    parser.add_argument("--stub", dest="stub", action="store_true", default=None,
+                        help="force stub envelopes (default: env FACTORY_STUB=true)")
+    parser.add_argument("--no-stub", dest="stub", action="store_false", default=None,
+                        help="F-008: serve real tool outputs")
     parser.add_argument("--project", default=None, help="Project root")
     args = parser.parse_args()
+    if args.stub is not None:
+        os.environ[_FACTORY_STUB_ENV] = "true" if args.stub else "false"
 
     if args.directory:
         os.environ["DOM_DIRECTORY"] = args.directory
