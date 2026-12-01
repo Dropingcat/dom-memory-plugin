@@ -416,3 +416,4 @@ def project_brief(svc, max_chars=MAX_CHARS):
 
     text = '\n'.join(lines)
     return text if len(text) <= max_chars else text[:max_chars - 1] + '…'
+# hook trigger 2026-12-01T07:34:29.5998178+03:00
