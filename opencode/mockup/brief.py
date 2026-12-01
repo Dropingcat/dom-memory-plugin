@@ -178,14 +178,9 @@ def project_brief(svc, max_chars=MAX_CHARS):
             goal = _short(main_task + (' — ' + main_meaning if main_meaning != 'not recorded' else ''), 240)
             lines.append('  ЦЕЛЬ: ' + goal)
             # П10.2: timestamp + last claim_id reference
-            ts = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
             last_claim = _last_claim_ref(c)
-            lines.append('  🕒 %s  claim:%s' % (ts, last_claim))
         else:
             lines.append('[DOM MEMORY INDEX] ' + summary_compact)
-        # machine-readable plan revision marker for step lock (stepFromBrief reads plan rN)
-        if main_task and main_task != 'not recorded' and revision:
-            lines.append('  [DOM MEMORY INDEX] plan %s' % revision)
 
         # ── CURRENT TASK ──
         lines.append('')
@@ -246,21 +241,10 @@ def project_brief(svc, max_chars=MAX_CHARS):
             except Exception:
                 return {'text': '', 'source': 'error', 'anchor': ''}
         step_meaning = _promptizer_safe(c, 'current_meaning', curr_props, current['plan_task_id'], curr_context, curr_header or '')
-        step_why = _promptizer_safe(c, 'why', curr_props, current['plan_task_id'], curr_context, curr_header or '')
-        step_now = _promptizer_safe(c, 'now', curr_props, current['plan_task_id'], curr_context, curr_header or '')
-        step_vector = _promptizer_safe(c, 'vector', curr_props, current['plan_task_id'], curr_context, curr_header or '')
-        if step_why['text']:
-            lines.append('  WHY: ' + _short(step_why['text'], 200))
-        if step_now['text']:
-            lines.append('  NOW: ' + _short(step_now['text'], 200))
-        if step_vector['text']:
-            lines.append('  VECTOR: ' + _short(step_vector['text'], 200))
-        # Current MEANING from promptizer (multi-claim or fallback)
+        step_meaning = _promptizer_safe(c, 'current_meaning', curr_props, current['plan_task_id'], curr_context, curr_header or '')
         if step_meaning['text'] and not curr_context:
-            lines.append('  CURRENT MEANING: ' + _short(step_meaning['text'], 240))
-        # instruction: after each step, write a claim (the loop closer)
-        step_instruction = ('  → После шага запиши dom_claim({plan_task: "%s", '
-                           'type: "text", text: "Сейчас: <итог шага>", keywords: ["now"]})') % curr_path
+            lines.append('  WHAT: ' + _short(step_meaning['text'], 240))
+        step_instruction = ('  \u2192 After the step write dom_claim({plan_task: "%s", type: "text", text: "Now: <step result>", keywords: ["now"]})') % curr_path
         lines.append(step_instruction)
 
         # П9.1: schema_version check — предупреждение для v1-веток (soft degrade)
