@@ -242,9 +242,21 @@ def get_metrics(directory: Path | None = None) -> dict[str, Any]:
 
 
 def load_events(directory: str | os.PathLike[str] | None = None) -> list[dict[str, Any]]:
-    """All raw turn events (observability snapshots + feedback records) for a run dir."""
+    """All raw turn events (observability snapshots + feedback records) for a run dir.
+
+    G1 parity-source knob: HERMES_PARITY_EXTRA_DIRS (os.pathsep-separated) adds extra
+    event directories (e.g. the opencode tree's observability + feedback journals) so
+    the aggregator sees BOTH trees as one pool for the parity line of the livetest.
+    """
     directory = directory or _run_dir(None)
-    return _feedback_events(directory) + _snapshot_events(directory)
+    events = _feedback_events(directory) + _snapshot_events(directory)
+    extra = os.environ.get("HERMES_PARITY_EXTRA_DIRS")
+    if extra:
+        for extra_dir in (Path(p).expanduser() for p in extra.split(os.pathsep) if p.strip()):
+            if extra_dir.is_dir():
+                events.extend(_feedback_events(extra_dir))
+                events.extend(_snapshot_events(extra_dir))
+    return events
 
 
 __all__ = [

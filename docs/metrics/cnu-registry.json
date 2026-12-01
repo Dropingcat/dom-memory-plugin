@@ -153,6 +153,15 @@
       "l4_risk": "prevents silent data loss and degradation",
       "l5_strategy": "improves quality every cycle measurably",
       "verdict": "ADOPT"
+    },
+    {
+      "name": "test",
+      "l1_artifact": "artifact text that is long enough",
+      "l2_mechanism": "mechanism details with sufficient length",
+      "l3_process": "repeatable deterministic pipeline description",
+      "l4_risk": "prevents silent data loss and degradation",
+      "l5_strategy": "improves quality every cycle measurably",
+      "verdict": "ADOPT"
     }
   ]
 }
