@@ -257,6 +257,19 @@ def _inline_claim(step_text: str, directory: Path | None, session: str | None) -
             step_obj = json.loads(step_text) if step_text.startswith("{") else None
             if isinstance(step_obj, dict):
                 plan_task = step_obj.get("step_id")
+                # WAVE-4 fix: step_id from brief is a path ("П1"), not a plan_task_id
+                # ("pt-xxx"). task_claims stores plan_task_id; breadcrumb query filters
+                # by active plan_task_ids. Resolve path → id before writing the claim,
+                # otherwise the claim is orphaned (written under "П1", never matched).
+                if plan_task and not str(plan_task).startswith("pt-"):
+                    with svc.store.read() as c:
+                        row = c.execute(
+                            'SELECT plan_task_id FROM current_plan_tasks '
+                            'WHERE path=? AND archived=0 ORDER BY source_revision DESC LIMIT 1',
+                            (str(plan_task),),
+                        ).fetchone()
+                        if row:
+                            plan_task = row['plan_task_id']
         except (json.JSONDecodeError, ValueError):
             plan_task = None
         
