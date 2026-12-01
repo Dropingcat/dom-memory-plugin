@@ -87,7 +87,58 @@ def dom_accept(candidate_id: str, decision: str, reason_code: Optional[str] = No
     return {"candidate_id": candidate_id, "decision": decision, "reason_code": reason_code}
 
 
-# ── S6. FAST_PATH: детерминированные reason codes (0 LLM) ──
+# ── S5. RoutingHeader: observed metadata only, derived_from на каждом производном поле.
+# ISRL §2.2/§4.2: header — представление над UnitRef (не хранилище).
+# observed: size/type/source/time/hash/version/trust/access — НЕ требуют derived_from.
+# derived: n-gram/BM25/tags → derived_from + extractor_version.
+# claims about content (topic/causal_status/relations) → derived_from + evidence_status.
+# policy annotations (past decisions) → derived_from.
+# causal_status БЕЗ evidence_ref — запрещено (не факт в header).
+# I6: 0 новых сущностей (property над UnitRef, функция ничего не пишет).
+
+def build_routing_header(unit_ref: "UnitRef", observed: dict, derived: list[dict]) -> dict:
+    """Собрать RoutingHeader над UnitRef. Ничего не пишет (I6: 0 новых хранилищ).
+
+    observed: размер/тип/источник/время/hash/версия/trust/access — наблюдение, без derived_from.
+    derived: [{field, value, kind: derived|claim|policy, evidence_ref?, derived_from?}]
+      - kind=derived  → derived_from += [unit_ref.store_ref], extractor_version обязателен
+      - kind=claim    → derived_from обязателен; causal_status без evidence_ref → не попадает как факт
+      - kind=policy   → derived_from обязателен (результат прошлого решения)
+      - kind=observed → не производное: попадает как есть, derived_from не требуется
+    """
+    header = {"unit_ref": unit_ref.store_ref, "revision": unit_ref.revision,
+              "content_hash": unit_ref.content_hash, "header_version": 1,
+              "derived_from": {}, "derived_extractor_versions": {}}
+
+    # observed — как есть, без derived_from (не производные)
+    for key, value in observed.items():
+        header[key] = value
+
+    for d in derived:
+        field = d["field"]
+        kind = d.get("kind", "derived")
+        value = d.get("value")
+        if kind == "observed":
+            header[field] = value
+            continue
+        # Производное: derived_from обязателен (M6: 100%)
+        derived_from = d.get("derived_from") or unit_ref.store_ref
+        if not derived_from:
+            continue  # не производим поле без основания — не «голый факт»
+        header["derived_from"][field] = derived_from
+        # extractor_version на каждом производном поле (ISRL §2.2)
+        header["derived_extractor_versions"][field] = d.get("extractor_version", "header-builder-0.2")
+        # claim: causal_status без evidence_ref → не попадает как «факт» (ISRL §2.2)
+        if kind == "claim" and field == "causal_status" and not d.get("evidence_ref"):
+            header["derived_from"].pop(field, None)
+            header["derived_extractor_versions"].pop(field, None)
+            continue
+        header[field] = value
+        if d.get("evidence_ref"):
+            header[f"{field}_evidence_ref"] = d["evidence_ref"]
+        if d.get("evidence_status"):
+            header[f"{field}_evidence_status"] = d["evidence_status"]
+    return header
 # ISRL §5.1: exact hash + scope match + BM25/n-gram + reason codes.
 # Не «семантика», не SLM_BATCH, не FRONTIER. 4 исхода, 0 LLM.
 FAST_PATH_REASON_CODES = ("SELECT", "REJECT_DUPLICATE", "DEFER_MISSING_CONTEXT", "BLOCK_SCOPE")
