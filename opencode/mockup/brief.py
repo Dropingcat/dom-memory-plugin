@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime, timezone
 
 from . import planning, promptizer
 from .admission import verify_chain
@@ -20,6 +21,17 @@ RISK_WORDS = ('risk', 'blocker', 'аналит', 'analysis', 'decision', 'рис
 def _short(value, limit=260):
     text = ' '.join(str(value or '').split())
     return text if len(text) <= limit else text[:limit - 1] + '…'
+
+
+def _last_claim_ref(c):
+    """Return the most recent claim_id (short form) for the brief header, or '?'."""
+    try:
+        row = c.execute("SELECT id FROM claims ORDER BY rowid DESC LIMIT 1").fetchone()
+        if row:
+            return row[0][:8]
+    except Exception:
+        pass
+    return '?'
 
 
 def _header(c, task):
@@ -158,13 +170,17 @@ def project_brief(svc, max_chars=MAX_CHARS):
         lines = []
         SEP = '  ── '  # section separator
 
-        # ── HEADER: project name, plan revision, chain health ──
+        # ── HEADER: project name, plan revision, chain health, timestamp, claim ref ──
         summary_compact = 'ПЛАН %s · %d задач' % (revision or '?', len(rows))
         if main_task and main_task != 'not recorded':
             lines.append('── ПАМЯТЬ ПРОЕКТА ──────────────────────────────────')
             lines.append('  ' + summary_compact)
             goal = _short(main_task + (' — ' + main_meaning if main_meaning != 'not recorded' else ''), 240)
             lines.append('  ЦЕЛЬ: ' + goal)
+            # П10.2: timestamp + last claim_id reference
+            ts = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            last_claim = _last_claim_ref(c)
+            lines.append('  🕒 %s  claim:%s' % (ts, last_claim))
         else:
             lines.append('[DOM MEMORY INDEX] ' + summary_compact)
         # machine-readable plan revision marker for step lock (stepFromBrief reads plan rN)

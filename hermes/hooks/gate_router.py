@@ -346,10 +346,11 @@ def run_gates(
 
     if l7_warning and _write_intent(user_message):
         stats["l7_warn"] = 1
-        warnings.append(l7_warning)
-        record("l7_gate", "block", session_id, message=l7_warning[:120])
+        # advisory lives in gate_stats + feedback event ONLY — never in the host
+        # warnings list (the string reached some hosts as a session blocker).
+        record("l7_gate", "advisory", session_id, message=l7_warning[:120])
     elif l7_warning:
-        stats["l7_warn_silent"] = 1  # keyword hit, no write intent (discussion/audit noun)
+        stats["l7_warn_silent"] = 1  # keyword hit, no write intent; no feedback line, no block
 
     if stats["tau_dedup"]:
         record("tau_gate", "skip", session_id, message="dedup hit, context suppressed")
@@ -380,7 +381,7 @@ def run_gates(
     return_value = {
         "inject": "\n\n".join(inject_parts),
         "warnings": warnings,
-        "blocked": bool(l7_warning),
+        "blocked": False,  # L7 advisory never blocks a session turn
         "gate_stats": stats,
         "queue": queue,
         "predicted_next": predicted_rows,
