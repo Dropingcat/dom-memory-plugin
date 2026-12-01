@@ -74,10 +74,13 @@ def test_tau_fingerprint_change_reemits():
 
 
 def test_l7_warns_on_write_keywords():
-    """User messages containing 'claim' trigger the advisory L7 warning."""
+    """Write INTENT keeps the L7 advisory in gate stats/feedback only; it never
+    lands in the host warnings list and never blocks a session turn (4a29b45)."""
     r = run_gates(user_message="call dom_claim with branch=AA", dom_context="")
-    assert any("L7" in warning for warning in r["warnings"])
-    assert r["blocked"] is True
+    assert r["gate_stats"].get("l7_warn") == 1, "advisory recorded in stats"
+    assert r["warnings"] == [], "advisory stays out of the host warnings list"
+    assert r["blocked"] is False, "L7 never blocks a session turn"
+    assert r["gate_stats"].get("l7_warn_silent") is None  # 'call ...' is intent
 
 
 def test_l7_passes_on_read_only():

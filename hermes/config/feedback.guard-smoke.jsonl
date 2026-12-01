@@ -12,3 +12,7 @@
 {"ts": "2026-12-01T17:54:51", "skill": "skill_queue", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "queue built: 1 item(s)", "principal": "agent"}
 {"ts": "2026-12-01T17:55:43", "skill": "sqlite-migration", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "", "principal": "agent"}
 {"ts": "2026-12-01T17:55:43", "skill": "skill_queue", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "queue built: 1 item(s)", "principal": "agent"}
+{"ts": "2026-12-01T17:57:23", "skill": "sqlite-migration", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:57:23", "skill": "skill_queue", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "queue built: 1 item(s)", "principal": "agent"}
+{"ts": "2026-12-01T17:58:16", "skill": "sqlite-migration", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:58:16", "skill": "skill_queue", "action": "inject", "session_id": "guard-smoke", "duration_ms": 0.0, "message": "queue built: 1 item(s)", "principal": "agent"}

@@ -80,16 +80,17 @@ def test_second_turn_dedups():
     assert "sqlite-migration" not in r2["inject"]
 
 
-def test_l7_blocks_write_turn():
-    """The advisory L7 gate flags a write turn."""
+def test_l7_never_blocks_write_turn():
+    """L7 is advisory end-to-end: it records the advisory but never blocks the
+    turn and never puts the warning string in the host list (4a29b45)."""
     result = run_gates(
         user_message="\u0437\u0430\u043f\u0438\u0448\u0438 claim \u043f\u0440\u043e \u0440\u0435\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u044e",
         dom_context="",
         session_id="test-session-e2e-3",
     )
-    assert result["blocked"] is True
-    assert len(result["warnings"]) >= 1
-    assert "L7" in result["warnings"][0]
+    assert result["gate_stats"].get("l7_warn") == 1, "advisory counter recorded"
+    assert result["blocked"] is False, "session turn must proceed"
+    assert result["warnings"] == [], "advisory string never reaches the host"
 
 
 def test_feedback_stats():

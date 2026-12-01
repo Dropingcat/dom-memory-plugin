@@ -10,3 +10,15 @@
 {"ts": "2026-12-01T04:43:29", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
 {"ts": "2026-12-01T04:43:29", "skill": "sqlite-migration", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
 {"ts": "2026-12-01T04:43:29", "skill": "sqlite-migration", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T17:57:23", "skill": "dom-memory", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:57:23", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T17:57:23", "skill": "dom-memory", "action": "invoke", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:57:23", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T17:57:23", "skill": "sqlite-migration", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:57:23", "skill": "sqlite-migration", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T17:58:16", "skill": "dom-memory", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:58:16", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T17:58:16", "skill": "dom-memory", "action": "invoke", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:58:16", "skill": "dom-memory", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
+{"ts": "2026-12-01T17:58:16", "skill": "sqlite-migration", "action": "load", "session_id": "stat-test", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:58:16", "skill": "sqlite-migration", "action": "miss", "session_id": "stat-test", "duration_ms": 0.0, "message": "learned outcome", "principal": "feedback_record"}
