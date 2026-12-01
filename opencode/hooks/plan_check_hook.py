@@ -264,9 +264,15 @@ def main(argv=None):
                                  result.get("trace_id", "?")[:8], n_block),
                               file=sys.stderr)
                     elif result.get("status") == "failed":
-                        print('[DOM project memory] E-Anchor: %s -> FAILED (%s)' %
-                              (result.get("claim_id", "?")[:8], result.get("error", "?")[:40]),
-                              file=sys.stderr)
+                        err = (result.get("error") or "?")[:40]
+                        cid = (result.get("claim_id") or "?")[:8]
+                        # WHY in prompt (FAILED branch, was missing from audit + from this line):
+                        # a spec_variant run errored — the concept was NOT evaluated, verdict is unknown, not REJECT.
+                        # Agent action is conditional: re-run the pipeline for this claim_id, not contest evidence.
+                        print('[DOM project memory] E-Anchor: %s -> FAILED (%s) (WHY: spec_variant run errored — verdict is '
+                              'unknown, this is NOT a REJECT; trace_id lost. Action if you raised this concept: re-run '
+                              'eanchor_orchestrator --concept-id %s; no evidence-contest, there is no verdict to contest.)'
+                              % (cid, err, cid), file=sys.stderr)
             # Stale job detection: warn if jobs pending for > 60s
             inbox_dir = directory / "inbox"
             if inbox_dir.is_dir():
