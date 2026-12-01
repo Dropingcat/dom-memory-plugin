@@ -7,7 +7,7 @@
 
 ---
 
-## ⎈ Цепочка: v0.3.0 → v0.3.1 → v0.3.2 → v0.4.0 → v0.5.0
+## ⎈ Цепочка: v0.3.0 → v0.3.1 → v0.3.2 → v0.3.3 → v0.4.0 → v0.5.0
 
 ### ✅ v0.3.0 — Trusted write loop `[DONE]`
 
@@ -90,10 +90,10 @@
 
 ---
 
-### 🔜 v0.3.3 — RGA: Reflexive Graph Architecture `[NEXT]`
+### ✅ v0.3.3 — RGA + E-Anchor + WAVE-4 `[DONE]`
 
 ```
-Статус:    ACTIVE (commit pending)
+Статус:    DONE (commit 008b283, 241 тест)
 План:      v0.3.3
 Зависит:   v0.3.2 ✅
 ```
@@ -120,9 +120,9 @@
 - [ ] E2E: assertion → граф → metrics → decision
 
 ```
-Статус:    PENDING
+Статус:    NEXT
 План:      v0.4.0
-Зависит:   v0.3.2 (permissions профиль)
+Зависит:   v0.3.3 (RGA + E-Anchor)
 ```
 
 **Что:**
@@ -161,7 +161,7 @@
 ## ⎈ Dependency Graph
 
 ```
-v0.3.0 ──► v0.3.1 ──► v0.3.2 ──► v0.4.0 ──► v0.5.0
+v0.3.0 ──► v0.3.1 ──► v0.3.2 ──► v0.3.3 ──► v0.4.0 ──► v0.5.0
                     │           │
                     ├── permissions      ├── DORC Observer
                     ├── checkpoint       ├── Proof Map
