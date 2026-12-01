@@ -1,86 +1,71 @@
-"""Dist smoke test: verify brief.py works in dist context with dist DB.
+"""Dist smoke test + hook feedback contract check.
 
-This is the ONLY test that proves the dist (hook) code actually works.
-All other tests run against source code with source DB.
-
-Usage: python dist_smoke_test.py
+T1-T5: dist code works (brief format, imports)
+T6: hook feedback log — .dist-sync.log must exist, be <30 min old, last line SYNC.
+    If hook is broken/not installed → log absent → T6 FAIL (not silent).
 """
-import sys, os, json
-
-DIST_MOCKUP = r'E:\opencode_harness_portable\projects\omh-baseline-dom-mcp\.claude\worktrees\mcp-llm-server-054018\dist\claude\dom-memory\mockup'
-DIST_DB_DIR = r'E:\opencode_harness_portable\projects\omh-baseline-dom-mcp\.dom-memory\main'
+import sys, os, time
 
 DIST_MOCKUP_PARENT = r'E:\opencode_harness_portable\projects\omh-baseline-dom-mcp\.claude\worktrees\mcp-llm-server-054018\dist\claude\dom-memory'
-DIST_DB_DIR = r'E:\opencode_harness_portable\projects\omh-baseline-dom-mcp\.dom-memory\main'
-
 sys.path.insert(0, DIST_MOCKUP_PARENT)
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-os.environ['OPENCODE_PROJECT_DIR'] = r'E:\opencode_harness_portable\projects\omh-baseline-dom-mcp'
-os.environ['DOM_RUNTIME_ROOT'] = r'E:\opencode_harness_portable\projects\omh-baseline-dom-mcp\.dom-memory'
 
-passed = 0
-failed = 0
-
+passed, failed = 0, 0
 def check(label, ok, detail=""):
     global passed, failed
-    if ok:
-        passed += 1
-        print("  [OK] " + label)
-    else:
-        failed += 1
-        print("  [FAIL] " + label + " " + detail)
+    if ok: passed += 1; print("  [OK] " + label)
+    else: failed += 1; print("  [FAIL] " + label + " " + detail)
 
-print("=== dist_smoke_test ===")
-print("DIST_MOCKUP:", os.path.isdir(DIST_MOCKUP))
-print("DIST_DB:", os.path.isdir(DIST_DB_DIR))
+print("=== dist_smoke_test + hook feedback ===")
 
-# T1: imports work from dist path
+# T1: imports
 try:
     from mockup.paths import plugin_directory
     from mockup.admission import Service
     from mockup.brief import project_brief
-    check("T1 dist imports (paths/admission/brief)", True)
+    check("T1 dist imports", True)
 except Exception as e:
     check("T1 dist imports", False, str(e)[:120])
 
-# T2: skill_select import (the bug we fixed)
+# T2: skill_select relative import fix
 try:
     from mockup.skill_select import select_step
-    check("T2 skill_select import (relative fix)", True)
-except ImportError as e:
-    check("T2 skill_select import", False, str(e)[:120])
+    check("T2 skill_select import", True)
 except Exception as e:
-    check("T2 skill_select import (other)", False, str(e)[:120])
+    check("T2 skill_select import", False, str(e)[:120])
 
-# T3: project_brief runs without crashing
+# T3: brief runs
 try:
     svc = Service(plugin_directory(), profile='lite')
-    svc.start(request='dist smoke test')
+    svc.start(request='dist smoke')
     text = project_brief(svc)
-    check("T3 project_brief runs (no crash)", len(text) > 100, f"len={len(text)}")
+    check("T3 project_brief runs", len(text) > 100, f"len={len(text)}")
 except Exception as e:
     check("T3 project_brief runs", False, str(e)[:200])
 
-# T4: brief contains new format markers
+# T4: new format markers
 if 'text' in dir() and len(text) > 100:
-    checks = {
-        'ПАМЯТЬ (new header)': 'ПАМЯТЬ' in text or 'ПАМЯТЬ ПРОЕКТА' in text,
-        'ДАЛЕЕ ПО ПЛАНУ': 'ДАЛЕЕ ПО ПЛАНУ' in text,
-        'ДАЛЕЕ: ПЕРВЫМ ДЕЛОМ (handoff)': 'ПЕРВЫМ ДЕЛОМ' in text or 'ДАЛЕЕ' in text,
-        'CAP: in CURRENT line': 'CAP:' in text,
-        'КОНТРОЛЬ КОНТЕКСТА': 'КОНТРОЛЬ КОНТЕКСТА' in text or 'КОНТРОЛЬ' in text,
-    }
-    for name, ok in checks.items():
-        check("T4 " + name, ok)
+    for name, marker in [('ПАМЯТЬ','ПАМЯТЬ'),('ДАЛЕЕ ПО ПЛАНУ','ДАЛЕЕ ПО ПЛАНУ'),('ДАЛЕЕ ПЕРВЫМ ДЕЛОМ','ПЕРВЫМ ДЕЛОМ'),('CAP:','CAP:'),('КОНТРОЛЬ КОНТЕКСТА','КОНТРОЛЬ КОНТЕКСТА')]:
+        check("T4 " + name, marker in text)
+    check("T5 brief > 500 chars", len(text) > 500)
 else:
-    check("T4 format markers (skipped — T3 failed)", False)
+    check("T4/T5 (skipped — T3 failed)", False)
 
-# T5: brief length is reasonable (not 79 chars "no active plan")
-if 'text' in dir():
-    check("T5 brief > 500 chars", len(text) > 500, f"len={len(text)}")
+# T6: hook feedback contract — .dist-sync.log must be real and recent
+LOG = r'E:\opencode_harness_portable\projects\opencode-dom-memory-plugin\.dist-sync.log'
+try:
+    mtime = os.path.getmtime(LOG)
+    age_min = (time.time() - mtime) / 60
+    with open(LOG, encoding='utf-8') as f:
+        lines = f.readlines()
+    last = lines[-1] if lines else ''
+    is_sync = last.startswith('SYNC')
+    check("T6 dist-sync log exists+recent+SYNC", age_min < 30 and is_sync, f"age={age_min:.1f}min last='{last[:50]}'")
+except FileNotFoundError:
+    check("T6 dist-sync log exists", False, "log absent — hook may not be installed or never ran")
+except Exception as e:
+    check("T6 log check", False, str(e)[:120])
 
-print()
-print(f"=== {passed} passed, {failed} failed ===")
-if failed:
-    sys.exit(1)
-print("ALL DIST SMOKE TESTS PASS")
+print(f"\n=== {passed} passed, {failed} failed ===")
+if failed: sys.exit(1)
+print("ALL PASS")
