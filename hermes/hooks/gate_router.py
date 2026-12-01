@@ -332,10 +332,22 @@ def run_gates(
         session_id=session_id,
         claim_ids=claim_ids,
     )
-    if l7_warning:
+    _WRITE_VERBS = ("запиш", "внес", "обнов", "создай", "добавь", "запиши клайм",
+                   "write a claim", "make a claim", "admit", "claim now", "claim with",
+                   "внеси", "объяви", "зафиксируй", "add the claim", "update the claim")
+
+    def _write_intent(message: str) -> bool:
+        """L7 decides on write INTENT, not on noun occurrence (audit reports about
+        claims/admit/update are discussion, not a write)."""
+        low = (message or "").lower()
+        return any(v in low for v in _WRITE_VERBS)
+
+    if l7_warning and _write_intent(user_message):
         stats["l7_warn"] = 1
         warnings.append(l7_warning)
         record("l7_gate", "block", session_id, message=l7_warning[:120])
+    elif l7_warning:
+        stats["l7_warn_silent"] = 1  # keyword hit, no write intent (discussion/audit noun)
 
     if stats["tau_dedup"]:
         record("tau_gate", "skip", session_id, message="dedup hit, context suppressed")

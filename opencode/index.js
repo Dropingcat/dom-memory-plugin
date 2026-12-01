@@ -781,16 +781,40 @@ export async function register(ctx) {
          any DOM injection. If token budget is exceeded, compress DOM brief
          instead of removing system blocks. */
       
+      /* П8.3: anti-noise gate for context hook — same check as prompt hook.
+         The pending queue and briefs map bypass the prompt hook's gate,
+         so 93% of injections (context hook) were ungated. */
+      function gateBrief(text) {
+        if (!text) return ""
+        const compressed = compressBrief(text)
+        const digest = sha256(compressed)
+        const key = sessionID || ""
+        const last = briefDigests.get(key)
+        if (last && last.digest === digest && last.count >= NOISE_THRESHOLD) {
+          console.warn(`[τ-gate] context anti-noise: brief unchanged (${last.count + 1}x skipped)`)
+          return ""
+        }
+        const entry = last && last.digest === digest
+          ? { digest, count: last.count + 1 }
+          : { digest, count: 1 }
+        briefDigests.set(key, entry)
+        return compressed
+      }
+      
       const systemBefore = Array.isArray(event.system) ? event.system.length : 0
       const queued = pending.get(sessionID)
       const queuedCount = queued?.length ?? 0
       let error = null
       if (queued?.length) {
-        notes.push(...queued)
+        // П8.3: gate each queued note before injecting
+        const gated = queued.map(gateBrief).filter(Boolean)
+        if (gated.length) notes.push(...gated)
         pending.delete(sessionID)
       }
       if (!notes.length && briefs.has(sessionID || "")) {
-        notes.push(briefs.get(sessionID || ""))
+        const gatedBrief = gateBrief(briefs.get(sessionID || ""))
+        if (gatedBrief) notes.push(gatedBrief)
+        else briefs.delete(sessionID || "")
       }
       try {
         if (String(event?.agent ?? "") !== PLAN_AGENT) {
