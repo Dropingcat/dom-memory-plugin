@@ -177,6 +177,73 @@ def fast_path_route(candidate: dict, known_hashes: set[str], scope: dict[str, st
 
 
 # ── dom_find: фильтр entity_type (I5 — 0 отдельных RouteDecision-хранилищ) ──
+# ── S1-проводка: dom_extract_segment — детерминированная сегментация + reason_code (seam №1).
+# Не LLM: правило границы по CQF §2.4 шаг [1] — структура/маркеры/роли (первый эвристический слой текста).
+# Неоднозначная граница (нет маркера, одна клаузула) → defer BOUNDARY_AMBIGUOUS с reason_code + information_request
+# (§1 спеки: defer — полноценный исход; молчание — нарушение; LLM при неоднозначных границах — не в срезе).
+# 0 хранилищ: чистая функция над существующим UnitRef (проводка в dom_extract — свойство, не новая сущность, I1).
+
+BOUNDARY_MARKERS = (", но", "; но", ", однако", "; однако")
+
+
+def _split_units(text: str) -> list:
+    """Детерминированное разбиение по маркерам границы (не LLM). «, но» → 2 единицы (C1, §2.4[1])."""
+    if not text:
+        return []
+    out, rest = [], text
+    for mk in BOUNDARY_MARKERS:
+        if mk in rest:
+            a, b = rest.split(mk, 1)
+            out.append(a.strip())
+            rest = b.strip()
+            break
+    if rest:
+        out.append(rest) if out[-1:] != [rest] else None
+        # «, но» уже дал 2 части; остаток — вторая единица
+    return [s for s in out if s]
+
+
+def dom_extract_segment(text: str, scope: dict, known_store_refs: set = None) -> dict:
+    """Seam №1: сегментация + 5 тестов выделения → reason_code на каждую единицу (P1: какое основание).
+
+    Возвращает {segments: [{unit_ref, text, reason_codes: {c1..c5}}], decision: accept|defer|reject,
+    reason_code, information_request (для defer), review_trigger, derived_from: [store_ref…] (T1), 0 хранилищ}.
+
+    - нет маркера и одна клаузула → defer BOUNDARY_AMBIGUOUS + information_request (не молчание, не LLM).
+    - пустой текст → defer EMPTY_CONTENT (S4-extract не молчит).
+    - дубликат по exact hash → REJECT_DUPLICATE (свидетельство повторяемости адрес остаётся, §2.4[3]).
+    - per-segment C1: «, но» внутри сегмента → NOT_ATOMIC (детерминированное правило, 0 LLM).
+    """
+    known = known_store_refs or set()
+    segments = _split_units(text)
+    if not segments:
+        return {"segments": [], "decision": "defer", "reason_code": "EMPTY_CONTENT",
+                "information_request": {"type": "repeated_observation"},
+                "review_trigger": {"event": "evidence_threshold_reached"}, "derived_from": []}
+    if len(segments) < 2 and not any(m in text for m in BOUNDARY_MARKERS):
+        # граница неоднозначна без маркера: defer c reason_code (§1), не LLM-не-сегментация
+        return {"segments": [], "decision": "defer", "reason_code": "BOUNDARY_AMBIGUOUS",
+                "information_request": {"type": "scope_stability"},
+                "review_trigger": {"event": "evidence_threshold_reached"}, "derived_from": []}
+    out = []
+    for seg in segments:
+        u = UnitRef.from_text(seg, scope)
+        content_hash = u.content_hash
+        if content_hash in known or u.store_ref in known:
+            return {"segments": out, "decision": "reject", "reason_code": "REJECT_DUPLICATE",
+                    "information_request": {"type": "provenance"},
+                    "review_trigger": {"event": "repeated_observation"}, "derived_from": [u.store_ref]}
+        out.append({"unit_ref": u.store_ref + "#" + u.revision, "text": seg,  # адрес-паспорт, не содержание
+                    "reason_codes": {"c1": u.test_atomicity(text_hint=seg).reason_code,
+                                     "c2": u.test_lifecycle().reason_code,
+                                     "c3": u.test_evidence().reason_code,
+                                     "c4": u.test_addressability().reason_code,
+                                     "c5": u.test_separability().reason_code}})
+    return {"segments": out, "decision": "accept", "reason_code": "EXTRACT_ACCEPT",
+            "information_request": None, "review_trigger": None,
+            "derived_from": [s["unit_ref"].split("#")[0] for s in out]}
+
+
 def dom_find(query: str, entity_type: Optional[str] = None) -> list:
     """I5: dom_find по RouteDecision как отдельной сущности = 0 результатов.
     Не новое хранилище — фильтр над существующим dom_claim (property)."""
