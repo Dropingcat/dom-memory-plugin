@@ -1,6 +1,6 @@
-// WAVE-1: Code Mode router — same pattern as skill_select.
+﻿// WAVE-1: Code Mode router вЂ” same pattern as skill_select.
 // In the context hook (after brief push), find the host Code Mode block in
-// event.system and compress it 79K→5K when the current step's CAP doesn't
+// event.system and compress it 79Kв†’5K when the current step's CAP doesn't
 // include "codemode".  When CAP=codemode, the full catalog stays.
 //
 // This works because event.system is a mutable array at hook time.
@@ -14,7 +14,7 @@ const CODE_MODE_PREFIX = "# Code Mode"
 const ORCHESTRATOR_PREFIX = "You are the **Code Orchestrator**"
 
 /** Extract tool names + 1-line descriptions from the full Code Mode block. */
-function compressCodeMode(fullText) {
+export function compressCodeMode(fullText) {
   if (!fullText || fullText.length < 1000) return fullText  // already compressed or absent
   const lines = fullText.split("\n")
   const tools = []
@@ -33,14 +33,14 @@ function compressCodeMode(fullText) {
   }
   if (tools.length === 0) return "# Code Mode (catalog unavailable)\n" + fullText.slice(0, 2000)
 
-  const header = "# Code Mode (compressed — full JSON schema when CAP includes codemode)\n"
+  const header = "# Code Mode (compressed вЂ” full JSON schema when CAP includes codemode)\n"
   const toolList = tools.slice(0, 60).map((t) => `- ${t.name}: ${t.desc}`).join("\n")
   const tail = tools.length > 60 ? `\n... and ${tools.length - 60} more (full catalog when CAP=codemode)` : ""
   return header + toolList + tail
 }
 
 /** WAVE-1b: compress the 18K Orchestrator role block to ~2K essence. */
-function compressOrchestrator(fullText) {
+export function compressOrchestrator(fullText) {
   if (!fullText || fullText.includes("orchestrator-compressed")) return fullText
   // Extract role-defining sentences: factory, workers, review, quality, dispatch
   const lines = fullText.split("\n")
@@ -53,14 +53,14 @@ function compressOrchestrator(fullText) {
     }
   }
   if (keepers.length === 0) return "# Orchestrator role (compressed)\n" + fullText.slice(0, 1500)
-  return "# Orchestrator role (compressed — full when CAP=orchestrator) [orchestrator-compressed]\n" + keepers.slice(0, 15).join("\n") + "\n... (full role when CAP includes orchestrator)"
+  return "# Orchestrator role (compressed вЂ” full when CAP=orchestrator) [orchestrator-compressed]\n" + keepers.slice(0, 15).join("\n") + "\n... (full role when CAP includes orchestrator)"
 }
 
 /** Apply Code Mode routing to event.system in the context hook.
  *  Call AFTER the brief has been pushed (event.system already has DOM block).
  *  Returns { compressed: boolean, savedChars: number } for observability.
  */
-function routeCodeModeBlock(eventSystem, stepCaps) {
+export function routeCodeModeBlock(eventSystem, stepCaps) {
   if (!Array.isArray(eventSystem)) return { compressed: false, savedChars: 0 }
   const needsFull = Array.isArray(stepCaps) && stepCaps.some(
     (c) => String(c).toLowerCase().includes("codemode") || String(c).toLowerCase().includes("browser")
