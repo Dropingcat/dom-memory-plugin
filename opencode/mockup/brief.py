@@ -333,8 +333,6 @@ def project_brief(svc, max_chars=MAX_CHARS):
                     lines.append('    ✓ ' + q)
             if not queue and caps:
                 lines.append('    ⚠ консенсус не набран — карты в advisory')
-        except ImportError:
-            pass
 
         # ── BREADCRUMB: path of last steps — why agent is here ──
         all_ids = [row['plan_task_id'] for row in rows]
