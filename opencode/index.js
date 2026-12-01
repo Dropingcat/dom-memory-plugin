@@ -669,7 +669,7 @@ export async function register(ctx) {
       purpose: "auto-claim after tool call (WAVE-4 breadcrumb)",
       keywords: ["now", "auto"]
     }
-    const args = ["claim", "--step", JSON.stringify(step), "--text", payload.text]
+    const args = ["--step", JSON.stringify(step), "--text", payload.text]
     run(queueProducer, args, "", sid, 4000)
   }
 
