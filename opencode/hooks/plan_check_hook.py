@@ -94,8 +94,9 @@ def main(argv=None):
             except Exception as e:  # a broken start must not block the agent, and must not stay silent
                 print('plan_check_hook: start %s' % type(e).__name__, file=sys.stderr)
                 return 0
-            print('[DOM project memory] memory started for this project (branch %s): the request is recorded '
-                  'verbatim as the root claim. Record decisions and findings with dom_claim; dom_describe lists the types.'
+            print('[DOM project memory] memory started for this project (branch %s). ONE-TIME bootstrap: the request is recorded '
+                  'verbatim as the root claim. WHY you see this once: DOM memory did not exist before this session. '
+                  'Record decisions/findings with dom_claim; list claim types with dom_describe.'
                   % started.get('main_branch', 'main'))
         from mockup import planning
         from mockup.admission import Service
@@ -111,7 +112,10 @@ def main(argv=None):
                     src_id = res.get('source_id', '')
                     _sess_set = _announced_sources.setdefault(session or "__global__", set())
                     if src_id and src_id not in _sess_set:
-                        print(res['line'])
+                        # WHY in prompt: statement is now a traceable DOM claim; the agent can dom_find it by source_id.
+                        print('[DOM project memory] statement captured src=%s claim_id=%s purpose=%s (WHY: traceable fact; '
+                              'find later with dom_find(source_id="%s"), no action needed now)'
+                              % (src_id, res.get("claim_id", "?")[:12], res.get("purpose", "statement"), src_id), file=sys.stderr)
                         _sess_set.add(src_id)
                         module._announced_sources = _announced_sources
                         # Persist to file cache (survives subprocess restart)
@@ -123,7 +127,9 @@ def main(argv=None):
                         except OSError:
                             pass
                     elif not src_id:
-                        print(res['line'])  # no source_id → always print (rare)
+                        # statements without source_id are still recorded but not traceable by source; WHY shown once: agent knows capture happened, can't dom_find by source
+                        print('[DOM project memory] statement captured (no source_id) claim_id=%s purpose=%s (WHY: recorded, but not traceable by source — restate with a source tag to make findable)'
+                              % (res.get("claim_id", "?")[:12], res.get("purpose", "statement")), file=sys.stderr)
             except Exception as e:
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
         # E-Anchor Engine: detect spec_variant claims, queue async processing
@@ -140,7 +146,8 @@ def main(argv=None):
                     _vc = _ev(prompt)
                     if _nc or _vc:
                         for _d in (_nc + _vc)[:3]:
-                            print('[DOM project memory] E-Anchor data-block: %s=%s'
+                            print('[DOM project memory] E-Anchor data-block: %s=%s (WHY: numeric/variable fact extracted from your prompt '
+                                  'and routed to DOM as type=data claim; no action needed — surfaced so you can contest it if wrong)'
                                   % (_d.get("key", _d.get("unit", "?")), _d.get("value", "?")), file=sys.stderr)
                 # Wave 1: feedback loop (C3 — always on user prompt, not deep-only)
                 _ql, _pat = (None, None)
@@ -153,8 +160,9 @@ def main(argv=None):
                     try:
                         _crit = str(directory / "data" / "adaptive_criteria.json")
                         _ops = feedback_loop(prompt, [], AdaptiveCriteria(), _crit)
-                        print('[DOM project memory] E-Anchor feedback: quality=%s pattern="%s" applied'
-                              % (_ql, _pat), file=sys.stderr)
+                        print('[DOM project memory] E-Anchor feedback: quality=%s pattern="%s" applied to AdaptiveCriteria (WHY: your '
+                              'prompt contained feedback phrasing; thresholds shifted for next run; no action — this is an '
+                              'internal state event, not an agent instruction)' % (_ql, _pat), file=sys.stderr)
                     except Exception as _fb_err:
                         print('eanchor_feedback: %s' % type(_fb_err).__name__, file=sys.stderr)
             except Exception as _w1_err:
@@ -179,13 +187,14 @@ def main(argv=None):
                         _cache.update(_report["cache_updates"])
                         _cache_path.parent.mkdir(parents=True, exist_ok=True)
                         _cache_path.write_text(json.dumps(_cache, ensure_ascii=False), encoding="utf-8")
-                    # Log savings (visible in agent context as compression proof)
-                    if _report["tokens_saved"] > 0:
-                        print('[DOM project memory] prompt-compressor: %d sections, %d tokens saved (%s), '
-                              'actions=%s'
+                    # Log savings to stderr debug (not agent context — internal bookkeeping, WHY removed from prompt:
+                    # compression-proof is not an agent fact; agent acts on DOM content, not byte counts)
+                    try:
+                        print('[prompt-compressor] %d sections, %d tokens saved (%s), actions=%s'
                               % (len(_report["sections"]), _report["tokens_saved"], _report["savings_pct"],
-                                 {s["name"]: s["action"] for s in _report["sections"][:4]}),
-                              file=sys.stderr)
+                                 {s["name"]: s["action"] for s in _report["sections"][:4]}), file=sys.stderr)
+                    except Exception:
+                        pass
             except Exception as _pc_err:
                 print('prompt_compressor: %s' % type(_pc_err).__name__, file=sys.stderr)
 
@@ -246,9 +255,15 @@ def main(argv=None):
                 for result_file in sorted(done_dir.glob("eanchor_*.result.json"))[:3]:
                     result = json.loads(result_file.read_text(encoding="utf-8"))
                     if result.get("status") == "completed":
-                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s)' %
-                              (result.get("subject", "?"), result.get("verdict", "?"),
-                               result.get("trace_id", "?")[:8]),
+                        verdict = result.get("verdict", "?")
+                        blockers = result.get("blockers") or result.get("decision", {}).get("blockers", [])
+                        n_block = len(blockers) if isinstance(blockers, list) else 0
+                        # WHY in prompt: a spec_variant concept you (or the pipeline) raised was evaluated by E-Anchor;
+                        # verdict tells you what happened to it; blockers are the reasons (contest them with evidence).
+                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s) (WHY: spec_variant concept evaluated; '
+                              'blockers=%d — see dom_find(trace_id) to contest with evidence, no action if ADOPT/ADAPT)'
+                              % (result.get("subject", "?"), verdict,
+                                 result.get("trace_id", "?")[:8], n_block),
                               file=sys.stderr)
                     elif result.get("status") == "failed":
                         print('[DOM project memory] E-Anchor: %s -> FAILED (%s)' %
