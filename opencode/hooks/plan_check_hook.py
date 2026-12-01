@@ -72,12 +72,20 @@ def main(argv=None):
         from mockup import planning
         from mockup.admission import Service
         svc = Service(directory, profile='lite', role=role, principal=principal)  # T-02
+        # Rate-limit tracker: only announce each distillate source_id once per session
+        _announced_sources = getattr(plan_check_hook, '_announced_sources', set())
         if prompt.strip():
             try:  # П4.1/П4.4: statement capture; a failure never blocks the prompt
                 from mockup import distillate
                 res = distillate.capture(svc, prompt, session)
                 if res.get('line'):
-                    print(res['line'])
+                    src_id = res.get('source_id', '')
+                    if src_id and src_id not in _announced_sources:
+                        print(res['line'])
+                        _announced_sources.add(src_id)
+                        plan_check_hook._announced_sources = _announced_sources
+                    elif not src_id:
+                        print(res['line'])  # no source_id → always print (rare)
             except Exception as e:
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
         # E-Anchor Engine: detect spec_variant claims, queue async processing

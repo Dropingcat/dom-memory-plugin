@@ -72,16 +72,56 @@ def main(argv=None):
         from mockup import planning
         from mockup.admission import Service
         svc = Service(directory, profile='lite', role=role, principal=principal)  # T-02
+        # Rate-limit tracker: only announce each distillate source_id once per session
+        _announced_sources = getattr(plan_check_hook, '_announced_sources', set())
         if prompt.strip():
             try:  # П4.1/П4.4: statement capture; a failure never blocks the prompt
                 from mockup import distillate
                 res = distillate.capture(svc, prompt, session)
                 if res.get('line'):
-                    print(res['line'])
+                    src_id = res.get('source_id', '')
+                    if src_id and src_id not in _announced_sources:
+                        print(res['line'])
+                        _announced_sources.add(src_id)
+                        plan_check_hook._announced_sources = _announced_sources
+                    elif not src_id:
+                        print(res['line'])  # no source_id → always print (rare)
             except Exception as e:
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
         # E-Anchor Engine: detect spec_variant claims, queue async processing
         try:
+            # Wave 1: block-type classification on prompt text
+            try:
+                from scripts.block_router import classify_block
+                _bt = classify_block(prompt or "")
+                if _bt in ("numeric", "variable"):
+                    # Direct-path handler: bypass heavy L1-L3
+                    from scripts.handlers.numeric_handler import extract_numeric as _en
+                    from scripts.handlers.variable_handler import extract_variables as _ev
+                    _nc = _en(prompt)
+                    _vc = _ev(prompt)
+                    if _nc or _vc:
+                        for _d in (_nc + _vc)[:3]:
+                            print('[DOM project memory] E-Anchor data-block: %s=%s'
+                                  % (_d.get("key", _d.get("unit", "?")), _d.get("value", "?")), file=sys.stderr)
+                # Wave 1: feedback loop (C3 — always on user prompt, not deep-only)
+                _ql, _pat = (None, None)
+                try:
+                    from auto_claim import detect_feedback_in_text, feedback_loop, AdaptiveCriteria
+                    _ql, _pat = detect_feedback_in_text(prompt or "")
+                except ImportError:
+                    pass
+                if _ql:
+                    try:
+                        _crit = str(directory / "data" / "adaptive_criteria.json")
+                        _ops = feedback_loop(prompt, [], AdaptiveCriteria(), _crit)
+                        print('[DOM project memory] E-Anchor feedback: quality=%s pattern="%s" applied'
+                              % (_ql, _pat), file=sys.stderr)
+                    except Exception as _fb_err:
+                        print('eanchor_feedback: %s' % type(_fb_err).__name__, file=sys.stderr)
+            except Exception as _w1_err:
+                print('eanchor_wave1: %s' % type(_w1_err).__name__, file=sys.stderr)
+
             from scripts.eanchor_trigger import detect_spec_variant, check_duplicate
             from scripts.rga_cycles import ExecutionContract
             import base64
@@ -104,27 +144,28 @@ def main(argv=None):
                         rga = ExecutionContract()
                         extraction = rga.extract(text)
                         evidence = rga.search_evidence(extraction)
-                        # Queue async job for full E-Anchor processing
+                        # Queue async job for full E-Anchor processing (with dedup)
                         try:
                             inbox = directory / "inbox"
                             inbox.mkdir(parents=True, exist_ok=True)
-                            job = {"op": "eanchor", "claim_id": cid, "claim_text": text,
-                                   "mode": "deep" if extraction.missing_terms else "full",
-                                   "queued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                                   "session": session or "unknown"}
-                            (inbox / f"eanchor_{cid[:12]}.json").write_text(
-                                json.dumps(job, ensure_ascii=False))
+                            session_id = session or "unknown"
+                            job_filename = f"eanchor_{session_id[:12]}_{cid[:12]}.json"
+                            job_path = inbox / job_filename
+                            # Dedup: skip if job already queued
+                            if not job_path.exists():
+                                job = {"op": "eanchor", "claim_id": cid,
+                                       "claim_text": text, "session": session_id,
+                                       "mode": "deep" if extraction.missing_terms else "full",
+                                       "queued_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+                                job_path.write_text(json.dumps(job, ensure_ascii=False))
                         except Exception as q_err:
                             print('eanchor_queue: %s' % type(q_err).__name__, file=sys.stderr)
                         # Quick verdict preview (sync, deterministic, no LLM)
-                        verdict_preview = "PENDING"
-                        if evidence.results_found:
-                            verdict_preview = "ADOPT"
-                        elif extraction.missing_terms:
-                            verdict_preview = "ANALYZING"
-                        print('[DOM project memory] Concept [%s] %s: queued E-Anchor (RGA: subj=%s, ev=%s, verdict=%s)' %
-                              (cid[:8], candidate.name, extraction.subject[:20] if extraction.subject else '-',
-                               'T' if evidence.results_found else 'F', verdict_preview), file=sys.stderr)
+                        # Only PENDING — never ADOPT without worker confirmation
+                        print('[DOM project memory] Concept [%s] %s: queued E-Anchor (RGA: subj=%s, ev=%s)' %
+                              (cid[:8], candidate.name,
+                               extraction.subject[:20] if extraction.subject else '-',
+                               'T' if evidence.results_found else 'F'), file=sys.stderr)
                 except Exception as inner:
                     print('eanchor_claim: %s -> %s' % (cid[:12], type(inner).__name__), file=sys.stderr)
         except ModuleNotFoundError:
@@ -138,14 +179,29 @@ def main(argv=None):
                 for result_file in sorted(done_dir.glob("eanchor_*.result.json"))[:3]:
                     result = json.loads(result_file.read_text(encoding="utf-8"))
                     if result.get("status") == "completed":
-                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s, blockers=%s)' %
+                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s)' %
                               (result.get("subject", "?"), result.get("verdict", "?"),
-                               result.get("trace_id", "?")[:8], 'Y' if result.get("missing_terms") else 'N'),
+                               result.get("trace_id", "?")[:8]),
                               file=sys.stderr)
                     elif result.get("status") == "failed":
                         print('[DOM project memory] E-Anchor: %s -> FAILED (%s)' %
                               (result.get("claim_id", "?")[:8], result.get("error", "?")[:40]),
                               file=sys.stderr)
+            # Stale job detection: warn if jobs pending for > 60s
+            inbox_dir = directory / "inbox"
+            if inbox_dir.is_dir():
+                now = time.time()
+                for job_file in sorted(inbox_dir.glob("eanchor_*.json"))[:3]:
+                    try:
+                        job = json.loads(job_file.read_text(encoding="utf-8"))
+                        queued = job.get("queued_at", "")
+                        # Simple age check: if file older than 60s, worker may be offline
+                        age = now - job_file.stat().st_mtime
+                        if age > 60:
+                            print('[DOM project memory] E-Anchor: %s pending for %.0fs — worker may be offline' %
+                                  (job_file.stem[:16], age), file=sys.stderr)
+                    except Exception:
+                        pass
         except Exception as e:
             print('eanchor_results: %s' % type(e).__name__, file=sys.stderr)
         check_every = int(os.environ.get('DOM_CHECK_EVERY') or 10)
