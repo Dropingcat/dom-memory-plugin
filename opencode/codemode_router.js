@@ -78,12 +78,13 @@ function routeCodeModeBlock(eventSystem, stepCaps) {
       text.startsWith(CODE_MODE_PREFIX) ||
       origin.includes("codemode")
     if (isCodeMode) {
-      if (needsFull) { continue }  // keep full catalog
+      if (needsFull) { continue }
       const originalLen = text.length
-      block.text = compressCodeMode(text)
-      savedChars += originalLen - block.text.length
+      const compressedText = compressCodeMode(text)
+      // Replace array entry (event.system entries may be frozen; index assign persists)
+      eventSystem[i] = Object.assign({}, block, { text: compressedText, origin: (origin ? origin + ",dom-routed" : "dom-routed") })
+      savedChars += originalLen - compressedText.length
       compressed = true
-      block.origin = origin ? origin + ",dom-routed" : "dom-routed"
       continue
     }
     // --- Orchestrator role block (WAVE-1b) ---
@@ -95,12 +96,12 @@ function routeCodeModeBlock(eventSystem, stepCaps) {
       const needsOrch = Array.isArray(stepCaps) && stepCaps.some(
         (c) => String(c).toLowerCase().includes("orchestrator") || String(c).toLowerCase().includes("factory")
       )
-      if (needsOrch) { continue }  // keep full role when step needs it
+      if (needsOrch) { continue }
       const originalLen = text.length
-      block.text = compressOrchestrator(text)
-      savedChars += originalLen - block.text.length
+      const compressedText = compressOrchestrator(text)
+      eventSystem[i] = Object.assign({}, block, { text: compressedText, origin: (origin ? origin + ",dom-routed" : "dom-routed") })
+      savedChars += originalLen - compressedText.length
       compressed = true
-      block.origin = origin ? origin + ",dom-routed" : "dom-routed"
       continue
     }
   }
