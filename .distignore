@@ -1,0 +1,41 @@
+# .distignore — файлы и шаблоны, которые НЕ синхронизируются в dist/mockup/
+#
+# Механика (tools/post_commit_sync_dist.sh + docs/development.md):
+# 1. После каждого git commit hook берёт `git diff --name-only HEAD~1 HEAD`
+# 2. Каждый изменённый файл в opencode/mockup/ или claude/mockup/ копируется
+#    в dist/mockup/ (базовое имя, без префикса opencode/ или claude/)
+# 3. Файлы, попадающие под паттерны ниже, пропускаются
+#
+# Почему не auto-discovery всех файлов: __pycache__, *.pyc, .pytest_cache,
+# временные артефакты тестов и бэкапы не должны попадать в dist.
+# Auto-discovery без фильтра = мусор в production-коде хуков.
+#
+# Как добавить новый файл:
+# - Положить файл в opencode/mockup/ (или claude/mockup/)
+# - Убедиться, что имя НЕ попадает под паттерны ниже
+# - Закоммитить — hook подхватит автоматически
+# - НЕ нужно редактировать SOURCE_FILES в hook (устаревший механизм,
+#   заменён на .distignore-фильтр)
+#
+# Паттерны: gitignore-совместимые, относительно корня репо.
+
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+*.zip
+backups/
+.git/
+node_modules/
+.mcp.json
+.claude-plugin/
+opencode-plugin/
+skills/
+scripts/*.pyc
+runtime/
+dom.sqlite3-*
+*.sqlite3-shm
+*.sqlite3-wal

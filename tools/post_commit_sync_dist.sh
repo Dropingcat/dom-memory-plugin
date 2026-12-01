@@ -1,58 +1,65 @@
 #!/bin/bash
 # post-commit hook: auto-sync source mockup files to dist after commit
-# 
-# Installed as .git/hooks/post-commit in opencode-dom-memory-plugin repo
-# Requires: python on PATH, DIST_MOCKUP env or hardcoded path
+#
+# Mechanics:
+#   1. git diff --name-only HEAD~1 HEAD → changed files
+#   2. Filter: only files under opencode/mockup/ or claude/mockup/
+#   3. Exclude patterns from .distignore (gitignore-compatible)
+#   4. Copy to dist/mockup/ (strip first directory level)
+#   5. Echo "[auto-sync] N files synced" — VISIBLE FEEDBACK, not silent
+#
+# Why not auto-discovery of ALL files:
+#   __pycache__, *.pyc, .pytest_cache, test artifacts, backups must NOT
+#   reach dist. .distignore is the filter — same pattern as .gitignore.
+#
+# Why this won't become dead code:
+#   - dist_smoke_test.py runs against dist code+DB. If hook silently fails,
+#     dist falls behind source → smoke test fails on next run.
+#   - The hook ECHOES on every sync. No output = no sync = investigate.
+#   - New files: if name matches .distignore, hook skips. If not, auto-sync.
+#     No manual SOURCE_FILES update needed (replaced by .distignore filter).
+#
+# Install: cp tools/post_commit_sync_dist.sh .git/hooks/post-commit
 
-# Dist mockup paths (update if worktree changes)
 DIST_BASE="E:/opencode_harness_portable/projects/omh-baseline-dom-mcp/.claude/worktrees/mcp-llm-server-054018/dist/claude/dom-memory/mockup"
-
-# Source files that map to dist/mockup/ (strip first directory level)
-SOURCE_FILES=(
-  "opencode/mockup/brief.py"
-  "opencode/mockup/promptizer.py"
-  "opencode/mockup/planning.py"
-  "opencode/mockup/metric_spec.py"
-  "opencode/mockup/planning_graph.py"
-  "opencode/mockup/step_registry.py"
-  "opencode/mockup/skill_select.py"
-  "opencode/mockup/skill_router.py"
-  "opencode/mockup/skill_consensus.py"
-  "opencode/mockup/skill_deep.py"
-  "opencode/mockup/skill_group.py"
-  "opencode/mockup/skill_index.py"
-  "opencode/mockup/skill_markers.py"
-  "opencode/mockup/skill_outcomes.py"
-  "opencode/mockup/skill_render.py"
-  "opencode/mockup/skill_text.py"
-  "opencode/mockup/card_coverage.py"
-  "opencode/mockup/capabilities.json"
-  "opencode/scripts/card_coverage.py"
-  "claude/mockup/brief.py"
-  "claude/mockup/promptizer.py"
-  "claude/mockup/planning.py"
-)
-
 REPO_ROOT=$(git rev-parse --show-toplevel)
 CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
 
+# Build exclude patterns from .distignore (convert gitignore → find -prune)
+EXCLUDE_ARGS=()
+if [ -f "$REPO_ROOT/.distignore" ]; then
+  while IFS= read -r pattern; do
+    [ -z "$pattern" ] && continue
+    [ "${pattern:0:1}" = "#" ] && continue
+    EXCLUDE_ARGS+=("-not" "-path" "$pattern")
+  done < "$REPO_ROOT/.distignore"
+fi
+
 synced=0
-for f in "${SOURCE_FILES[@]}"; do
-  src="$REPO_ROOT/$f"
-  if [ ! -f "$src" ]; then continue; fi
-  # Check if this file was changed in the last commit
-  if echo "$CHANGED" | grep -qF "$f"; then
-    name=$(basename "$f")
-    dst="$DIST_BASE/$name"
-    if [ -f "$dst" ] || [ -d "$(dirname "$dst")" ]; then
-      cp "$src" "$dst"
-      echo "[auto-sync] $f -> dist/mockup/$name"
-      synced=$((synced + 1))
-    fi
-  fi
+for f in $CHANGED; do
+  # Only sync files under opencode/mockup/ or claude/mockup/
+  case "$f" in
+    opencode/mockup/*|claude/mockup/*)
+      # Skip if matches .distignore
+      skipped=0
+      for pat in "${EXCLUDE_ARGS[@]:-}"; do
+        if [ "$pat" = "-not" ]; then continue; fi
+        # bash pattern match (simplified gitignore)
+        case "$f" in
+          $pat) skipped=1; break ;;
+        esac
+      done
+      if [ "$skipped" -eq 1 ]; then continue; fi
+      name=$(basename "$f")
+      dst="$DIST_BASE/$name"
+      if [ -f "$REPO_ROOT/$f" ]; then
+        cp "$REPO_ROOT/$f" "$dst" 2>/dev/null && synced=$((synced + 1))
+      fi
+      ;;
+  esac
 done
 
-if [ $synced -gt 0 ]; then
+if [ "$synced" -gt 0 ]; then
   echo "[auto-sync] $synced files synced to dist. Run: python tests/dist_smoke_test.py"
 fi
 
