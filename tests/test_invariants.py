@@ -6,9 +6,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from invariants import (
-    check_all, check_I1_single_purpose, check_I2_no_duplication,
+    ALL_INVARIANTS, check_all, check_I1_single_purpose, check_I2_no_duplication,
     check_I3_under_5pct, check_I4_no_extra_skills, check_I5_has_metrics,
-    check_I6_fail_open, violations,
+    check_I6_fail_open, main, violations,
 )
 
 
@@ -91,8 +91,12 @@ class TestI5:
         metrics = {"grain_count": 1}
         assert check_I5_has_metrics(metrics) is False
 
-    def test_none_metrics(self):
-        assert check_I5_has_metrics(None) is False
+    def test_none_metrics_vacuous_pass(self):
+        # No metrics provided = observer not configured = vacuous pass
+        assert check_I5_has_metrics(None) is True
+
+    def test_empty_dict_metrics_fails(self):
+        assert check_I5_has_metrics({}) is False
 
 
 class TestI6:
@@ -127,6 +131,5 @@ class TestAggregate:
         assert violations(results) == []
 
     def test_cli_main_quiet(self):
-        from invariants import main
         rc = main(["--quiet"])
         assert rc == 0

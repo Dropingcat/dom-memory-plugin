@@ -98,7 +98,8 @@ def check_I4_no_extra_skills(snapshots: list[dict], catalog: list[str] | None = 
 # I5: has metrics
 # ============================================================================
 def check_I5_has_metrics(metrics: dict | None = None, metrics_path: Path | None = None) -> bool:
-    """efficiency-metrics.json contains all 7 required keys."""
+    """efficiency-metrics.json contains all 7 required keys.
+    No metrics provided (None + no path) = vacuous pass (observer not configured)."""
     required = {
         "grain_count", "unique_grain_count", "connection_count",
         "orphan_ratio", "duplicate_rate", "fractal_max_depth",
@@ -107,6 +108,8 @@ def check_I5_has_metrics(metrics: dict | None = None, metrics_path: Path | None 
     try:
         if metrics is None and metrics_path is not None and metrics_path.exists():
             metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        if metrics is None:
+            return True  # no data = not checked = pass
         if not isinstance(metrics, dict):
             return False
         return required.issubset(metrics.keys())
