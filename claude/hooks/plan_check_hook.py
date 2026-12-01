@@ -15,9 +15,12 @@ Every prompt also counts as one look at the plan.  Silent when the memory is
 absent and there is nothing to record (``DOM_AUTOSTART=0`` or an empty
 prompt).  Never blocks: any failure exits 0.
 """
+import hashlib
 import json
 import os
 import sys
+import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +59,31 @@ def main(argv=None):
         sys.path.insert(0, str(ROOT))
         from mockup.paths import plugin_directory
         directory = Path(argv[0]).resolve() if argv else plugin_directory()
+
+        # File-based announcement dedup: persists across subprocess invocations (fixes 10x distillate flood)
+        announced_cache = directory / "inbox" / "announced_sources.json"
+        _announced_sources: dict[str, set] = {}  # session_id -> set of announced source_ids
+        try:
+            if announced_cache.exists():
+                try:
+                    _loaded = json.loads(announced_cache.read_text(encoding="utf8"))
+                    if isinstance(_loaded, dict):
+                        _announced_sources = {k: set(v) for k, v in _loaded.items()}
+                    else:
+                        _announced_sources = {"__global__": set(_loaded)}
+                except (json.JSONDecodeError, OSError):
+                    pass  # _announced_sources stays as empty set()
+        except Exception as _dir_err:
+            print(f"plan_check_hook: announced_cache dir error: {_dir_err}", file=sys.stderr)
+
+        module = sys.modules.get('plan_check_hook') or sys.modules['__main__']
+        _prev = getattr(module, '_announced_sources', {})
+        if isinstance(_prev, dict):
+            for _k, _v in _prev.items():
+                _announced_sources.setdefault(_k, set()) |= _v
+        elif isinstance(_prev, set):
+            _announced_sources.setdefault(session or "__global__", set()) |= _prev
+
         role = os.environ.get('DOM_ROLE') if os.environ.get('DOM_ROLE') in ('owner', 'author', 'reviewer') else 'owner'
         principal = os.environ.get('DOM_PRINCIPAL') or None  # T-02
         if not (directory / 'dom.sqlite3').exists():
@@ -73,17 +101,25 @@ def main(argv=None):
         from mockup.admission import Service
         svc = Service(directory, profile='lite', role=role, principal=principal)  # T-02
         # Rate-limit tracker: only announce each distillate source_id once per session
-        _announced_sources = getattr(plan_check_hook, '_announced_sources', set())
+        module = sys.modules.get('plan_check_hook') or sys.modules['__main__']
+        _announced_sources = getattr(module, '_announced_sources', {})
         if prompt.strip():
             try:  # П4.1/П4.4: statement capture; a failure never blocks the prompt
                 from mockup import distillate
                 res = distillate.capture(svc, prompt, session)
                 if res.get('line'):
                     src_id = res.get('source_id', '')
-                    if src_id and src_id not in _announced_sources:
+                    _sess_set = _announced_sources.setdefault(session or "__global__", set())
+                    if src_id and src_id not in _sess_set:
                         print(res['line'])
-                        _announced_sources.add(src_id)
-                        plan_check_hook._announced_sources = _announced_sources
+                        _sess_set.add(src_id)
+                        module._announced_sources = _announced_sources
+                        # Persist to file cache (survives subprocess restart)
+                        try:
+                            announced_cache.parent.mkdir(parents=True, exist_ok=True)
+                            announced_cache.write_text(json.dumps(list(_announced_sources), ensure_ascii=False), encoding="utf8")
+                        except OSError:
+                            pass
                     elif not src_id:
                         print(res['line'])  # no source_id → always print (rare)
             except Exception as e:
@@ -107,7 +143,7 @@ def main(argv=None):
                 # Wave 1: feedback loop (C3 — always on user prompt, not deep-only)
                 _ql, _pat = (None, None)
                 try:
-                    from auto_claim import detect_feedback_in_text, feedback_loop, AdaptiveCriteria
+                    from scripts.auto_claim import detect_feedback_in_text, feedback_loop, AdaptiveCriteria
                     _ql, _pat = detect_feedback_in_text(prompt or "")
                 except ImportError:
                     pass
@@ -217,10 +253,33 @@ def main(argv=None):
             status = svc.plan_status(check_every)
         request = status.get('request')
         if request is not None:
+            # File-based dedup: same request text only sent once per session (fixes 11x plan-check flood)
+            # Use plugin_directory() (stable) not argv[0] (may vary between hook invocations)
+            from mockup.paths import plugin_directory as _plugin_dir
+            _stable_dir = Path(_plugin_dir()) if not argv else directory
+            req_cache = _stable_dir / "inbox" / "last_request.json"
+            req_text = request.get('text', '')
+            req_digest = hashlib.sha256(req_text.encode()).hexdigest()
+            skip_request = False
+            if req_cache.exists():
+                try:
+                    cached = json.loads(req_cache.read_text(encoding="utf8"))
+                    if cached.get('digest') == req_digest and cached.get('count', 0) >= 1:
+                        skip_request = True  # 2nd+ occurrence: skip (was >=2, now >=1)
+                    cached['count'] = cached.get('count', 0) + 1
+                    cached['digest'] = req_digest
+                    req_cache.write_text(json.dumps(cached, ensure_ascii=False), encoding="utf8")
+                except (json.JSONDecodeError, OSError):
+                    req_cache.parent.mkdir(parents=True, exist_ok=True)
+                    req_cache.write_text(json.dumps({"digest": req_digest, "count": 1}, ensure_ascii=False), encoding="utf8")
+            else:
+                req_cache.parent.mkdir(parents=True, exist_ok=True)
+                req_cache.write_text(json.dumps({"digest": req_digest, "count": 1}, ensure_ascii=False), encoding="utf8")
+            
             with svc.store.read() as c:
                 last_change = c.execute('SELECT COALESCE(MAX(seq),0) FROM plan_checks WHERE changed=1').fetchone()[0]
                 asked = c.execute("SELECT 1 FROM plan_checks WHERE kind='request' AND seq>?", (last_change,)).fetchone()
-            if not asked:
+            if not asked and not skip_request:
                 planning.record_check(svc, 'agent', None, False, 'request', request['kind'], session=session)
                 print('[DOM project memory] ' + request['text'])
                 return 0
@@ -270,4 +329,10 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:
+        import traceback
+        print(f"plan_check_hook FATAL: {type(e).__name__}: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        sys.exit(0)

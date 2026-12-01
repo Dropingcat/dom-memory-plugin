@@ -62,18 +62,27 @@ def main(argv=None):
 
         # File-based announcement dedup: persists across subprocess invocations (fixes 10x distillate flood)
         announced_cache = directory / "inbox" / "announced_sources.json"
-        _announced_sources = set()  # always initialized
+        _announced_sources: dict[str, set] = {}  # session_id -> set of announced source_ids
         try:
             if announced_cache.exists():
                 try:
-                    _announced_sources = set(json.loads(announced_cache.read_text(encoding="utf8")))
+                    _loaded = json.loads(announced_cache.read_text(encoding="utf8"))
+                    if isinstance(_loaded, dict):
+                        _announced_sources = {k: set(v) for k, v in _loaded.items()}
+                    else:
+                        _announced_sources = {"__global__": set(_loaded)}
                 except (json.JSONDecodeError, OSError):
                     pass  # _announced_sources stays as empty set()
         except Exception as _dir_err:
             print(f"plan_check_hook: announced_cache dir error: {_dir_err}", file=sys.stderr)
 
         module = sys.modules.get('plan_check_hook') or sys.modules['__main__']
-        _announced_sources |= getattr(module, '_announced_sources', set())
+        _prev = getattr(module, '_announced_sources', {})
+        if isinstance(_prev, dict):
+            for _k, _v in _prev.items():
+                _announced_sources.setdefault(_k, set()) |= _v
+        elif isinstance(_prev, set):
+            _announced_sources.setdefault(session or "__global__", set()) |= _prev
 
         role = os.environ.get('DOM_ROLE') if os.environ.get('DOM_ROLE') in ('owner', 'author', 'reviewer') else 'owner'
         principal = os.environ.get('DOM_PRINCIPAL') or None  # T-02
@@ -93,16 +102,17 @@ def main(argv=None):
         svc = Service(directory, profile='lite', role=role, principal=principal)  # T-02
         # Rate-limit tracker: only announce each distillate source_id once per session
         module = sys.modules.get('plan_check_hook') or sys.modules['__main__']
-        _announced_sources = getattr(module, '_announced_sources', set())
+        _announced_sources = getattr(module, '_announced_sources', {})
         if prompt.strip():
             try:  # П4.1/П4.4: statement capture; a failure never blocks the prompt
                 from mockup import distillate
                 res = distillate.capture(svc, prompt, session)
                 if res.get('line'):
                     src_id = res.get('source_id', '')
-                    if src_id and src_id not in _announced_sources:
+                    _sess_set = _announced_sources.setdefault(session or "__global__", set())
+                    if src_id and src_id not in _sess_set:
                         print(res['line'])
-                        _announced_sources.add(src_id)
+                        _sess_set.add(src_id)
                         module._announced_sources = _announced_sources
                         # Persist to file cache (survives subprocess restart)
                         try:
