@@ -581,18 +581,27 @@ def ingest(svc, plan, source='agent', fmt='auto', contexts=None, source_revision
             if old_root is not None:
                 roots[0]['id'] = old_root
         else:
-            # Auto-detect: use the current source_revision as base_revision
-            # so flatten() preserves existing plan_task_ids.
+            # Auto-detect a revision only when the new root names the SAME plan
+            # (same title).  A different root title is a NEW plan: fresh ids,
+            # the old items are archived (plan-identity.md).  Without this guard
+            # every new plan reused the old plan_task_ids (check_plan_identity).
             with svc.store.read() as c:
                 cur = c.execute(
                     'SELECT source_revision FROM plan_projection_state WHERE source=? ORDER BY rowid DESC LIMIT 1',
                     (source,),
                 ).fetchone()
-                if cur and cur['source_revision']:
-                    old_root = _first_top(previous)
-                    if old_root is not None:
-                        roots[0]['id'] = old_root
-                        base_revision = cur['source_revision']
+                old_root = _first_top(previous)
+                old_title = ''
+                if old_root is not None:
+                    row = c.execute(
+                        'SELECT title FROM current_plan_tasks WHERE plan_task_id=? AND archived=0',
+                        (old_root,),
+                    ).fetchone()
+                    old_title = ((row['title'] if row else None) or '').strip().lower()
+                new_title = (roots[0].get('title') or '').strip().lower()
+                if cur and cur['source_revision'] and old_root is not None and new_title and new_title == old_title:
+                    roots[0]['id'] = old_root
+                    base_revision = cur['source_revision']
     # partial: an item left out is not removed, so no rename heuristic (F-40)
     tasks = flatten(roots, previous if mode == 'full' else None)
     # QA004 F-15: a context key that names no item of this plan is reported, not dropped silently
