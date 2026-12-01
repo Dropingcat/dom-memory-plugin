@@ -112,10 +112,9 @@ def main(argv=None):
                     src_id = res.get('source_id', '')
                     _sess_set = _announced_sources.setdefault(session or "__global__", set())
                     if src_id and src_id not in _sess_set:
-                        # WHY in prompt: statement is now a traceable DOM claim; the agent can dom_find it by source_id.
-                        print('[DOM project memory] statement captured src=%s claim_id=%s purpose=%s (WHY: traceable fact; '
-                              'find later with dom_find(source_id="%s"), no action needed now)'
-                              % (src_id, res.get("claim_id", "?")[:12], res.get("purpose", "statement"), src_id), file=sys.stderr)
+                        # distillate.capture() owns the agent-facing line (3-field: what/why/conditional-action).
+                        # stdout = agent context (statement IS purposeful: traceable fact the agent may contest).
+                        print(res.get('line', ''))
                         _sess_set.add(src_id)
                         module._announced_sources = _announced_sources
                         # Persist to file cache (survives subprocess restart)
@@ -127,9 +126,8 @@ def main(argv=None):
                         except OSError:
                             pass
                     elif not src_id:
-                        # statements without source_id are still recorded but not traceable by source; WHY shown once: agent knows capture happened, can't dom_find by source
-                        print('[DOM project memory] statement captured (no source_id) claim_id=%s purpose=%s (WHY: recorded, but not traceable by source — restate with a source tag to make findable)'
-                              % (res.get("claim_id", "?")[:12], res.get("purpose", "statement")), file=sys.stderr)
+                        # distillate owns the format; no source_id = not traceable by source (WHY stated in the line itself)
+                        print(res.get('line', ''), file=sys.stderr)
             except Exception as e:
                 print('plan_check_hook: capture %s' % type(e).__name__, file=sys.stderr)
         # E-Anchor Engine: detect spec_variant claims, queue async processing

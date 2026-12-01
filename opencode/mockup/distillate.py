@@ -446,12 +446,28 @@ def capture(svc, prompt, session=None):
         planning._append(svc, branch, events, 'statement capture properties', 'stmt-anchors:%s' % sha[:12])
     line = None
     if not already:
+        # Agent-comprehensible capture line (3 fields, no standing order):
+        #   WHAT: short claim id + the distillate TEXT (agent can verify what was captured, not a UUID blob)
+        #   WHY IN PROMPT: traceability — find this statement later via dom_find(source_id=...) / claim_id prefix
+        #   WHAT TO DO (CONDITIONAL): contest ONLY if the captured text misstates your intent; else "no action now"
+        # The imperative "improve it" is deliberately REMOVED as a standing order — that is the boiling source
+        # (an unconditional action on every trivial capture). Distillate text is truncated to 80 chars so the
+        # agent sees the content without paying for the full quote (clarity > token count, per directive).
+        short_id = (source_id or "?")[:12]
+        d_text = (v1_text or "").strip().replace("\n", " ")
+        if len(d_text) > 80:
+            d_text = d_text[:77] + "..."
         if distillate_id:
-            line = ('[DOM project memory] statement %s; distillate %s (extracted). The source is ground truth; '
-                    'improve it with dom_distillate(action="propose", source="%s", ...).'
-                    % (source_id, distillate_id, source_id))
+            line = ('[DOM project memory] statement captured claim=%s (WHY: traceable fact — find it later with '
+                    'dom_find(source_id="%s") or claim_id prefix; the captured text is the distillate, source is '
+                    'ground truth). Distillate: "%s". (WHY this is in your prompt: the statement is now a DOM '
+                    'claim; you do NOT need to act on it now — contest via dom_distillate(action="propose", '
+                    'source="%s", ...) ONLY if the text below misstates what you meant.)'
+                    % (short_id, source_id, d_text, source_id))
         else:
-            line = '[DOM project memory] statement %s; no distillate (no qualifying sentence).' % source_id
+            line = ('[DOM project memory] statement captured claim=%s, no distillate (no qualifying sentence). '
+                    '(WHY: traceable fact; no action now — restate with a full sentence if you want it distilled.)'
+                    % short_id)
     return _result('ALREADY_RECORDED' if already else 'STATEMENT_RECORDED',
                    source_id=source_id, distillate_id=distillate_id, repaired=repaired, line=line)
 
