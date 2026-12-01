@@ -254,6 +254,21 @@ def select_step(step, queue=None, plan_version: int = 0, index_digest: str = '',
     advisory = [verdict.skill_id for verdict in verdicts['advisory']]
     queue_ids = [verdict.skill_id for verdict in queue_verdicts]
 
+    # WAVE-2 (2026-12-01): accept-first promotion.
+    # If the step declares accept=[skill_id,...] and any of those skills
+    # appear in the verdict set (queue OR advisory), promote them to queue
+    # directly WITHOUT the 3+ consensus threshold.  Deterministic routing:
+    # accept ∩ CAP-match → guaranteed queue≥1.
+    # Falls through to advisory-branch when accept is empty/no match (WAVE-3
+    # auto-pad handles the empty case at the producer level).
+    step_accept = _tuple(step_obj.accept) if hasattr(step_obj, 'accept') and step_obj.accept else ()
+    if step_accept:
+        promoted = [v for v in verdicts['advisory'] if v.skill_id in step_accept]
+        if promoted:
+            queue_verdicts = list(queue_verdicts) + promoted
+            queue_ids = [v.skill_id for v in queue_verdicts]
+            advisory = [v.skill_id for v in verdicts['advisory'] if v.skill_id not in step_accept]
+
     kept = set(queue_ids) | set(advisory)
     gaps = sorted({_skill_id(skill) for skill in skill_list} - kept)
     # BUG-4: never return the whole skill index as a gap dump.  The tail is a
