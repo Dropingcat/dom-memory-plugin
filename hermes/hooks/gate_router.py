@@ -332,15 +332,17 @@ def run_gates(
         session_id=session_id,
         claim_ids=claim_ids,
     )
-    _WRITE_VERBS = ("запиш", "внес", "обнов", "создай", "добавь", "запиши клайм",
-                   "write a claim", "make a claim", "admit", "claim now", "claim with",
-                   "внеси", "объяви", "зафиксируй", "add the claim", "update the claim")
+    _WRITE_INTENT_PATTERNS = (
+        "запиш", "внес", "обнов", "создай", "добавь", "внеси", "объяви", "зафиксируй",
+        "запиши клайм", "сделай клайм", "write a claim", "make a claim", "claim now",
+        "claim with", "add the claim", "admit the claim", "update the claim",
+        "update the branch", "обнови ветку", "обнови клайм", "внеси клайм", "запиши в память")
 
     def _write_intent(message: str) -> bool:
         """L7 decides on write INTENT, not on noun occurrence (audit reports about
         claims/admit/update are discussion, not a write)."""
         low = (message or "").lower()
-        return any(v in low for v in _WRITE_VERBS)
+        return any(p in low for p in _WRITE_INTENT_PATTERNS)
 
     if l7_warning and _write_intent(user_message):
         stats["l7_warn"] = 1

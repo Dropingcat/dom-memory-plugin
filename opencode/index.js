@@ -298,8 +298,27 @@ export async function register(ctx) {
   const planDigests = new Map() // sessionID -> sha256 of the last plan file this session consumed
   const briefs = new Map() // sessionID -> last DOM brief from the prompt hook, reused on tool continuations
   const briefDigests = new Map() // sessionID -> sha256 of last injected brief for anti-noise gate (П8.3)
+  const lastBriefText = new Map() // sessionID -> last brief text for diff-section (П10.1)
   const BRIEF_CAP = 2000 // П8.2: max chars for DOM brief
   const NOISE_THRESHOLD = 2 // П8.3: skip after N identical briefs
+
+  /* П10.1: diff-section — what changed since the last brief.
+     Returns a short "Изменения: ..." line or "" if nothing changed. */
+  function briefDiff(prev, current) {
+    if (!prev || !current) return ""
+    const prevLines = prev.split('\n').map(l => l.trim()).filter(Boolean)
+    const currLines = current.split('\n').map(l => l.trim()).filter(Boolean)
+    const added = currLines.filter(l => !prevLines.includes(l))
+    const removed = prevLines.filter(l => !currLines.includes(l))
+    const parts = []
+    if (added.length) parts.push(`+${added.length} строк`)
+    if (removed.length) parts.push(`-${removed.length} строк`)
+    // Check plan revision change
+    const prevRev = (prev.match(/ПЛАН r(\d+)/) || [])[1]
+    const currRev = (current.match(/ПЛАН r(\d+)/) || [])[1]
+    if (prevRev !== currRev && currRev) parts.push(`план r${prevRev}→r${currRev}`)
+    return parts.length ? `📋 Изменения с прошлого шага: ${parts.join(', ')}` : ""
+  }
 
   function compressBrief(text) {
     if (!text || text.length <= BRIEF_CAP) return text
@@ -729,6 +748,11 @@ export async function register(ctx) {
       try {
         note = planCheck(event?.prompt?.text ?? "", sessionID)
         if (note) {
+          // П10.1: diff-section — what changed since the last brief
+          const prevText = lastBriefText.get(sessionID || "") || ""
+          const diffLine = briefDiff(prevText, note)
+          if (diffLine) note = `${diffLine}\n${note}`
+          lastBriefText.set(sessionID || "", note)
           // П8.2: brief compression — cap at 2000 chars
           note = compressBrief(note)
           // П8.3: anti-noise gate — skip if same brief injected >NOISE_THRESHOLD times

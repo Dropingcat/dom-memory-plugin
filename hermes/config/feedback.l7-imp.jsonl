@@ -2,3 +2,7 @@
 {"ts": "2026-12-01T17:45:44", "skill": "pubchem-database", "action": "inject", "session_id": "l7-imp", "duration_ms": 0.0, "message": "", "principal": "agent"}
 {"ts": "2026-12-01T17:45:44", "skill": "skill_queue", "action": "inject", "session_id": "l7-imp", "duration_ms": 0.0, "message": "queue built: 2 item(s)", "principal": "agent"}
 {"ts": "2026-12-01T17:45:44", "skill": "l7_gate", "action": "block", "session_id": "l7-imp", "duration_ms": 0.0, "message": "⚠ L7 gate: user message contains write keywords (claim/admit/update). Consider calling dom_find first for the current st", "principal": "agent"}
+{"ts": "2026-12-01T17:46:30", "skill": "sqlite-migration", "action": "inject", "session_id": "l7-imp", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:46:30", "skill": "pubchem-database", "action": "inject", "session_id": "l7-imp", "duration_ms": 0.0, "message": "", "principal": "agent"}
+{"ts": "2026-12-01T17:46:30", "skill": "skill_queue", "action": "inject", "session_id": "l7-imp", "duration_ms": 0.0, "message": "queue built: 2 item(s)", "principal": "agent"}
+{"ts": "2026-12-01T17:46:30", "skill": "l7_gate", "action": "block", "session_id": "l7-imp", "duration_ms": 0.0, "message": "⚠ L7 gate: user message contains write keywords (claim/admit/update). Consider calling dom_find first for the current st", "principal": "agent"}
