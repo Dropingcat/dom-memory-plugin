@@ -226,7 +226,76 @@ def build(step: dict, queue_steps: list) -> dict:
     }
 
 
+def _inline_claim(step_text: str, directory: Path | None, session: str | None) -> dict:
+    """WAVE-4: record a breadcrumb claim via Service.claim (same as dom_claim MCP).
+    
+    Called from autoClaimAfterTool (index.js executeAfter) instead of spawning a
+    second MCP call.  Fail-open: any error returns {"status": "error"} and the
+    hook silently continues.
+    """
+    try:
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from mockup.admission import Service
+        from mockup.paths import resolve_paths, plugin_directory
+        
+        paths = resolve_paths() if not directory else None
+        run_dir = Path(directory).resolve() if directory else Path(plugin_directory())
+        svc = Service(run_dir, profile='lite', role='owner', principal='auto-claim')
+        
+        if not (run_dir / 'dom.sqlite3').exists():
+            return {"status": "error", "error": "no database"}
+        
+        text = step_text.strip()
+        if not text or len(text) < 10:
+            return {"status": "ok", "reason": "text too short"}
+        
+        # Determine plan_task from step if present
+        plan_task = None
+        try:
+            step_obj = json.loads(step_text) if step_text.startswith("{") else None
+            if isinstance(step_obj, dict):
+                plan_task = step_obj.get("step_id")
+        except (json.JSONDecodeError, ValueError):
+            plan_task = None
+        
+        # Build claim payload
+        claim_kwargs = {
+            "branch": "AG",
+            "type": "text",
+            "text": text[:400],
+            "purpose": "auto-claim after tool call (WAVE-4 breadcrumb)",
+            "keywords": ["now", "auto"],
+        }
+        if plan_task:
+            claim_kwargs["plan_task"] = plan_task
+        
+        result = svc.claim(**claim_kwargs)
+        return {"status": "ok", "claim_id": str(result.get("claim_id", ""))}
+    except Exception as exc:
+        return {"status": "error", "error": "%s: %s" % (type(exc).__name__, str(exc)[:200])}
+
+
 def main(argv=None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == "claim":
+        import argparse as _ap
+        p = _ap.ArgumentParser(prog="queue_producer claim")
+        p.add_argument("--step", default=None, help="micro-step JSON (or inline text)")
+        p.add_argument("--text", default=None, help="claim text (inline)")
+        p.add_argument("--directory", default=None, help="DOM run directory")
+        p.add_argument("--session", default=None, help="session id")
+        try:
+            a = p.parse_args(argv[1:])
+        except SystemExit:
+            emit({"status": "ERROR", "error": "invalid arguments"})
+            return 0
+        text = a.text or a.step or ""
+        res = _inline_claim(text, Path(a.directory).resolve() if a.directory else None, a.session)
+        emit(res)
+        return 0
+    
     parser = argparse.ArgumentParser(description="DOM skill queue producer (one sigma -> one block)")
     parser.add_argument("--step", required=True, help="micro-step as a JSON object")
     parser.add_argument("--directory", default=None, help="DOM run directory (scopes the cache)")
