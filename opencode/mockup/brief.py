@@ -308,22 +308,31 @@ def project_brief(svc, max_chars=MAX_CHARS):
             lines.append('  → Исправь: dom_plan_ingest(mode="partial", contexts={"' + missing_ctx[0] + '": "..."})')
 
         # ── CARD COVERAGE: show advisory cards for current step ──
-        try:
-            from .skill_select import select_step
-            step_obj = {"step_id": curr_path, "title": curr_title, "cap": caps or []}
-            card_result = select_step(step_obj)
-            advisory = card_result.get("advisory", [])
-            queue = card_result.get("queue", [])
-            if advisory or queue:
-                lines.append('')
-                lines.append(SEP + 'КАРТОЧКИ (advisory) ' + SEP)
-                for a in advisory[:5]:
-                    lines.append('    → ' + a)
-                if queue:
-                    for q in queue[:3]:
-                        lines.append('    ✓ ' + q)
-                if not queue and caps:
-                    lines.append('    ⚠ консенсус не набран — карты в advisory')
+        # КАРТОЧКИ (advisory) — only when step_id changed (cache); not every prompt.
+        # The cards route through dom_skill_queue MCP on demand; keep prompt clean.
+        _sc_cache = getattr(project_brief, '_skill_cache', None)
+        if _sc_cache is None:
+            project_brief._skill_cache = {}
+        _sc_key = (curr_path, tuple(caps or []))
+        if _sc_key not in project_brief._skill_cache:
+            try:
+                from .skill_select import select_step
+                step_obj = {"step_id": curr_path, "title": curr_title, "cap": caps or []}
+                card_result = select_step(step_obj)
+                project_brief._skill_cache[_sc_key] = (card_result.get("advisory", []), card_result.get("queue", []))
+            except ImportError:
+                project_brief._skill_cache[_sc_key] = ([], [])
+        advisory, queue = project_brief._skill_cache[_sc_key]
+        if advisory or queue:
+            lines.append('')
+            lines.append(SEP + 'КАРТОЧКИ (advisory) ' + SEP)
+            for a in advisory[:5]:
+                lines.append('    → ' + a)
+            if queue:
+                for q in queue[:3]:
+                    lines.append('    ✓ ' + q)
+            if not queue and caps:
+                lines.append('    ⚠ консенсус не набран — карты в advisory')
         except ImportError:
             pass
 
