@@ -89,13 +89,24 @@ def bridge(extraction: RGAExtraction, mode: str = "full") -> dict:
         # Create synthetic candidate for bridge mode
         detected = candidate
 
-    # L1: Heuristics (requires dict, not dataclass)
+    # L1: Heuristics (requires dict, not dataclass). E17 contract: assumptions MUST be list[dict].
+    def _norm_assumptions(items):
+        """Contract enforcement: list[str] -> list[dict] with 'evidence' key."""
+        if not items:
+            return []
+        if isinstance(items[0], dict):
+            return items
+        return [{"text": str(x), "evidence": None} for x in items]
+
     concept_dict = {
         "concept_id": detected.concept_id,
         "name": detected.name,
         "source_ref": detected.source_ref,
         "purpose": detected.purpose,
         "claim_text": detected.claim_text,
+        "boundaries": extraction.missing_terms,
+        "defined_terms": [extraction.subject, extraction.action, extraction.mechanism],
+        "assumptions": _norm_assumptions([extraction.evidence_tool] if extraction.evidence_found else []),
     }
     bundle = run_heuristics(concept_dict)
     trace["steps"]["L1_heuristics"] = {
