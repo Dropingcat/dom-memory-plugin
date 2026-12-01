@@ -26,6 +26,12 @@ _FEEDBACK_LOG = ROOT / "config" / "feedback.jsonl"
 _SESSION_QUEUES: dict[str, set[str]] = {}
 _LEARNED_TOTALS = {"hit": 0, "miss": 0}
 
+def _log_path_for(session_id: str) -> Path:
+    """Per-session journal (F-004): feedback.<session_id>.jsonl beside the base log.
+    Empty session -> base log (host-wide fallback and test seam)."""
+    base = Path(_FEEDBACK_LOG)
+    return base.parent / ("feedback." + session_id + ".jsonl") if session_id else base
+
 
 def _learn_skill_category(skill_id: str) -> str:
     """Curated card category for a skill, else ``general``."""
@@ -49,9 +55,13 @@ def _injects_for(session_id: str) -> set[str]:
     if queued:
         return queued
     try:
-        if not _FEEDBACK_LOG.exists():
-            return queued
-        lines = _FEEDBACK_LOG.read_text(encoding="utf-8").splitlines()[-8000:]
+        sess_log = _log_path_for(session_id)
+        paths = [sess_log] if (session_id and sess_log.exists()) else []
+        if _FEEDBACK_LOG.exists() and _FEEDBACK_LOG not in paths:
+            paths.append(_FEEDBACK_LOG)
+        lines: list[str] = []
+        for log_path in paths:
+            lines.extend(log_path.read_text(encoding="utf-8").splitlines()[-8000:])
         for line in lines:
             line = line.strip()
             if not line:
@@ -81,6 +91,8 @@ def _learn_from_event(skill_id: str, action: str, session_id: str) -> None:
     try:
         if action == "inject":
             _SESSION_QUEUES.setdefault(session_id, set()).add(skill_id)
+            if len(_SESSION_QUEUES) > 64:
+                _SESSION_QUEUES.pop(next(iter(_SESSION_QUEUES)))
             return
         if action not in ("load", "invoke"):
             return
@@ -90,6 +102,13 @@ def _learn_from_event(skill_id: str, action: str, session_id: str) -> None:
         try:
             _FEEDBACK_LOG.parent.mkdir(parents=True, exist_ok=True)
             with open(_FEEDBACK_LOG, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
+                                    "skill": skill_id, "action": "hit" if hit else "miss",
+                                    "session_id": session_id, "duration_ms": 0.0,
+                                    "message": "learned outcome", "principal": "feedback_record"},
+                                   ensure_ascii=False) + "\n")
+            _log_path_for(session_id).parent.mkdir(parents=True, exist_ok=True)
+            with open(_log_path_for(session_id), "a", encoding="utf-8") as f:
                 f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
                                     "skill": skill_id, "action": "hit" if hit else "miss",
                                     "session_id": session_id, "duration_ms": 0.0,
@@ -144,6 +163,11 @@ def record(
         _FEEDBACK_LOG.parent.mkdir(parents=True, exist_ok=True)
         with open(_FEEDBACK_LOG, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        sid = entry.get("session_id", "")
+        if sid:
+            _log_path_for(sid).parent.mkdir(parents=True, exist_ok=True)
+            with open(_log_path_for(sid), "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError:
         pass  # non-fatal
 

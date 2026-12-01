@@ -62,7 +62,14 @@ def _feedback_events(directory: Path) -> list[dict[str, Any]]:
     path = Path(directory) / "feedback.jsonl"
     if not path.is_file():
         return []
-    return _read_jsonl(directory, "feedback.jsonl")
+    out = []
+    try:
+        for p in sorted(Path(directory).glob("feedback*.jsonl")):
+            if p.is_file():
+                out.extend(_read_jsonl(directory, p.name))
+    except OSError:
+        pass
+    return out
 
 
 def _as_num(value) -> float | None:
