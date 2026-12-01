@@ -87,6 +87,44 @@ def dom_accept(candidate_id: str, decision: str, reason_code: Optional[str] = No
     return {"candidate_id": candidate_id, "decision": decision, "reason_code": reason_code}
 
 
+# ── S6. FAST_PATH: детерминированные reason codes (0 LLM) ──
+# ISRL §5.1: exact hash + scope match + BM25/n-gram + reason codes.
+# Не «семантика», не SLM_BATCH, не FRONTIER. 4 исхода, 0 LLM.
+FAST_PATH_REASON_CODES = ("SELECT", "REJECT_DUPLICATE", "DEFER_MISSING_CONTEXT", "BLOCK_SCOPE")
+
+
+def _scope_key(scope: dict[str, str]) -> str:
+    return f"{scope.get('grandline', 'GL-0')}/{scope.get('line', 'L-0')}/{scope.get('pipeline', 'P-0')}"
+
+
+def fast_path_route(candidate: dict, known_hashes: set[str], scope: dict[str, str]) -> dict:
+    """Детерминированный маршрут кандидата (0 LLM).
+
+    Порядок (жёсткий, не «веса»):
+      1. exact hash уже известен → REJECT_DUPLICATE  (дубликат как новый Claim — отказ)
+      2. scope кандидата ≠ объявленного scope → BLOCK_SCOPE
+      3. пустое содержание и нет evidence_refs → DEFER_MISSING_CONTEXT (defer с reason_code, не молчание)
+      4. иначе → SELECT
+
+    Возвращает {route_id, unit_ref, lane: "FAST_PATH", reason_code, policy_version}.
+    """
+    text = candidate.get("text", "")
+    content_hash = candidate.get("content_hash") or hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    unit_ref = UnitRef.from_text(text, scope)
+
+    if content_hash in known_hashes:
+        return {"route_id": "route:fast:1", "unit_ref": unit_ref, "lane": "FAST_PATH",
+                "reason_code": "REJECT_DUPLICATE", "policy_version": "route-v3"}
+    if _scope_key(candidate.get("scope", scope)) != _scope_key(scope):
+        return {"route_id": "route:fast:1", "unit_ref": unit_ref, "lane": "FAST_PATH",
+                "reason_code": "BLOCK_SCOPE", "policy_version": "route-v3"}
+    if not candidate.get("evidence_refs") and not text.strip():
+        return {"route_id": "route:fast:1", "unit_ref": unit_ref, "lane": "FAST_PATH",
+                "reason_code": "DEFER_MISSING_CONTEXT", "policy_version": "route-v3"}
+    return {"route_id": "route:fast:1", "unit_ref": unit_ref, "lane": "FAST_PATH",
+            "reason_code": "SELECT", "policy_version": "route-v3"}
+
+
 # ── dom_find: фильтр entity_type (I5 — 0 отдельных RouteDecision-хранилищ) ──
 def dom_find(query: str, entity_type: Optional[str] = None) -> list:
     """I5: dom_find по RouteDecision как отдельной сущности = 0 результатов.
