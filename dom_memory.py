@@ -253,6 +253,51 @@ def dom_find(query: str, entity_type: Optional[str] = None) -> list:
     return []  # не «поиск» — фильтр для теста
 
 
+# ── Seam №2: S6 → dom_find: FAST_PATH reason codes на существующем BM25-фильтре (0 LLM, 0 хранилищ).
+# dom_find остаётся фильтром сущности (I5); маршрут — чистая функция fast_path_route (S6) над кандидатами
+# из фильтра. Результат — dict маршрутов (property), не таблица маршрутов (не второй источник истины).
+def dom_find_fast_path(query_text: str, scope: dict, known_store_refs: set, candidates: list) -> dict:
+    """Seam №2: детерминированные reason codes на 50 кандидатах. 0 LLM, 0 хранилищ (M4: 100% reason_code).
+
+    known_store_refs: content_hash'и ИЛИ store_ref'ы (seam №2 fix: exact-hash и store_ref оба ловят дубликат —
+    вариант остаётся как адрес повторяемости, §2.4[3]; не «семантика», не SLM_BATCH/FRONTIER — запрет ISRL §0).
+    Возвращает {routes: [{unit_ref, reason_code, lane: FAST_PATH, policy_version}], query, scale, allowed: bool}.
+    """
+    routes = []
+    for cand in candidates:
+        text = cand.get("text", "")
+        known = known_store_refs or set()
+        u = UnitRef.from_text(text, cand.get("scope", scope))
+        if _hash16(text) in known or u.store_ref in known:
+            routes.append({"unit_ref": u.store_ref + "#" + u.revision, "reason_code": "REJECT_DUPLICATE",
+                           "lane": "FAST_PATH", "policy_version": "route-v3"})
+        elif _scope_key(cand.get("scope", scope)) != _scope_key(scope):
+            routes.append({"unit_ref": u.store_ref + "#" + u.revision, "reason_code": "BLOCK_SCOPE",
+                           "lane": "FAST_PATH", "policy_version": "route-v3"})
+        elif not cand.get("evidence_refs") and not text.strip():
+            routes.append({"unit_ref": u.store_ref + "#" + u.revision, "reason_code": "DEFER_MISSING_CONTEXT",
+                           "lane": "FAST_PATH", "policy_version": "route-v3"})
+        else:
+            routes.append({"unit_ref": u.store_ref + "#" + u.revision, "reason_code": "SELECT",
+                           "lane": "FAST_PATH", "policy_version": "route-v3"})
+    return {"routes": routes, "query": query_text, "scale": {"structural": scope.get("pipeline", "P-0")},
+            "allowed": {"drill_down", "temporal_zoom"}}
+
+
+# ── Seam №3: S5 → dom_context: RoutingHeader над существующим UnitRef (0 LLM, 0 хранилищ, I6 — представление).
+def dom_context_header(unit_ref: "UnitRef", observed: dict, derived: list) -> dict:
+    """Seam №3: dom_context отдаёт header — property над UnitRef (не таблица, I6).
+    observed (size/type/source/hash/version/trust/access) — без derived_from (§2.2: наблюдение, не производное);
+    каждое производное поле — derived_from + extractor_version (M6: 100%); causal_status без evidence_ref не
+    попадает как факт (ISRL §2.2); 0 LLM; дельта .dom-memory = 0 (тест)."""
+    return build_routing_header(unit_ref, observed, derived)
+
+
+def _hash16(text: str) -> str:
+    import hashlib
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 # ── S4. Одна трансмутация (extract: candidate→claim; distill: claims→distillate с target_purpose).
 # CQF §6.1/§6.3/§6.4/§6.5: TransmutationRequest → CausalDecision(operation: transmute, subtype) →
 # ExecutionReceipt(produced_objects: unit_id, modified_objects: superseded_by на источнике; текст вместо id запрещён).
