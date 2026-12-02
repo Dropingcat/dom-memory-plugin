@@ -26,6 +26,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _inc_bootstrap(directory):
+    """Metric #1: real bootstrap counter (announced_cache dedups source_id, not starts)."""
+    p = Path(directory) / "inbox" / "bootstrap_count.json"
+    try:
+        n = 0
+        if p.exists():
+            try:
+                n = json.loads(p.read_text(encoding="utf8")).get("count", 0)
+            except (json.JSONDecodeError, OSError):
+                n = 0
+        n += 1
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"count": n}), encoding="utf8")
+        return n
+    except OSError:
+        return -1
+
+
 def payload(raw):
     """-> (prompt, session) from a host payload: Claude JSON or a plain prompt (OpenCode)."""
     text = (raw or '').strip()
@@ -94,10 +112,11 @@ def main(argv=None):
             except Exception as e:  # a broken start must not block the agent, and must not stay silent
                 print('plan_check_hook: start %s' % type(e).__name__, file=sys.stderr)
                 return 0
-            print('[DOM project memory] memory started for this project (branch %s). ONE-TIME bootstrap: the request is recorded '
-                  'verbatim as the root claim. WHY you see this once: DOM memory did not exist before this session. '
+            print('[DOM project memory] memory started for this project (branch %s). Bootstrap #%d (counted in inbox/bootstrap_count.json; '
+                  'announced_cache dedups source_id, this counts memory-starts — WHY this is in your prompt once per real '
+                  'start: DOM memory did not exist before this session, and now you know it is the Nth start, not "once"). '
                   'Record decisions/findings with dom_claim; list claim types with dom_describe.'
-                  % started.get('main_branch', 'main'))
+                  % (started.get('main_branch', 'main'), _inc_bootstrap(directory)), file=sys.stderr)
         from mockup import planning
         from mockup.admission import Service
         svc = Service(directory, profile='lite', role=role, principal=principal)  # T-02
@@ -253,15 +272,17 @@ def main(argv=None):
                 for result_file in sorted(done_dir.glob("eanchor_*.result.json"))[:3]:
                     result = json.loads(result_file.read_text(encoding="utf-8"))
                     if result.get("status") == "completed":
-                        verdict = result.get("verdict", "?")
-                        blockers = result.get("blockers") or result.get("decision", {}).get("blockers", [])
+                        verdict = result.get("verdict", "?") if isinstance(result, dict) else "?"
+                        blockers = result.get("blockers") or (result.get("decision") or {}).get("blockers", [])
                         n_block = len(blockers) if isinstance(blockers, list) else 0
-                        # WHY in prompt: a spec_variant concept you (or the pipeline) raised was evaluated by E-Anchor;
-                        # verdict tells you what happened to it; blockers are the reasons (contest them with evidence).
-                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s) (WHY: spec_variant concept evaluated; '
-                              'blockers=%d — see dom_find(trace_id) to contest with evidence, no action if ADOPT/ADAPT)'
-                              % (result.get("subject", "?"), verdict,
-                                 result.get("trace_id", "?")[:8], n_block),
+                        trace_full = (result.get("trace_id") or "?")
+                        claim_ref = (result.get("claim_id") or result.get("source_id") or "?")
+                        # Metric #4 fix (trace_id-full): full trace_id (not [:8]) + claim_id on the SAME line as the
+                        # verdict → dom_find(trace_id) now joins to the claim stdout line (was: 8-char truncation in
+                        # stderr vs full source_id in stdout, two ids, two channels, unjoinable). WHY kept (263-264).
+                        print('[DOM project memory] E-Anchor: %s -> %s (trace=%s claim=%s) (WHY: spec_variant concept evaluated; '
+                              'blockers=%d — see dom_find(trace_id="%s") to contest with evidence, no action if ADOPT/ADAPT)'
+                              % (result.get("subject", "?"), verdict, trace_full, claim_ref[:12], n_block, trace_full),
                               file=sys.stderr)
                     elif result.get("status") == "failed":
                         err = (result.get("error") or "?")[:40]
